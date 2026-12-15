@@ -10,7 +10,7 @@
     "@govuk-prototype-kit/task-list": "2.0.0",
     "@ministryofjustice/frontend": "13.0.0",
     "govuk-frontend": "6.6.0",
-    "govuk-prototype-kit": "14.0.5",
+    "govuk-prototype-kit": "14.0.6",
     "hmrc-frontend": "7.34.0",
     "jquery": "4.0.0",
     "notifications-node-client": "8.5.0"
