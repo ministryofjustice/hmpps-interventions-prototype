@@ -29,9 +29,9 @@ router.post('/edit-oasys-answer', function (req, res) {
 	const changedName = req.body.changedName
   
 	if (changedName === 'yes') {
-	  res.redirect('/rm/find/edit-alex-risk-info')
+	  res.redirect('/archive/rm/find/edit-alex-risk-info')
 	} else if (changedName === 'no') {
-	  res.redirect('/rm/find/opd-question')
+	  res.redirect('/archive/rm/find/opd-question')
 	} else {
 	  // No option selected – reload page or show error
 	  res.redirect('edit-oasys')
@@ -43,10 +43,10 @@ router.post('/edit-oasys-answer', function (req, res) {
 	const choice = req.body.referralChoice;
   
 	if (choice === 'yes') {
-	  res.redirect('/rm/find-select-referral-type/region-question');
+	  res.redirect('/archive/rm/find-select-referral-type/region-question');
 	} else if (choice === 'no') {
-	  res.redirect('/rm/find-select-referral-type/select-referral-type');
+	  res.redirect('/archive/rm/find-select-referral-type/select-referral-type');
 	} else {
-	  res.redirect('/rm/find-select-referral-type/region-question'); // fallback if nothing selected
+	  res.redirect('/archive/rm/find-select-referral-type/region-question'); // fallback if nothing selected
 	}
   });
