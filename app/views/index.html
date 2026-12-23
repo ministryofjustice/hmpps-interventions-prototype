@@ -1,8 +1,11 @@
 {% extends "layouts/main.html" %}
 
 {% block pageTitle %}
-  Home – GOV.UK Prototype Kit
+  Community Support (CRS) prototypes
 {% endblock %}
+
+{% from "govuk/components/details/macro.njk" import govukDetails %}
+{% from "govuk/components/tag/macro.njk" import govukTag %}
 
 {% block beforeContent %}
   {{ govukPhaseBanner({
@@ -18,8 +21,9 @@
 <div class="govuk-grid-row">
   <div class="govuk-grid-column-two-thirds">
 
-    <h1 class="govuk-heading-xl">Current prototypes</h1>
-    <p class="govuk-body">This prototype is a way of exploring ideas for the new Community Support service and the existing 'Refer and monitor an intervention' service.</p>
+    <h1 class="govuk-heading-xl">Community support (CRS) prototypes</h1>
+    <p class="govuk-body">This prototype is not a real service. The data shown here is mock data and no real user information is used.</p>
+    <p class="govuk-body">You can use this prototype during user testing, to present early designs and vision to stakeholders and teams, to review design versions and history, and to view work in progress.</p>
     <p class="govuk-body">If you have any questions please contact:</p>
       <ul class="govuk-list govuk-list--bullet">
         
@@ -30,9 +34,42 @@
     <p class="govuk-body">Each new prototype is used to test designs. These designs may change before they are developed.</p>
     <p class="govuk-body">If you are looking for design iterations and prototype history, we have a <a href="https://miro.com/app/board/uXjVKi9TMCc=/?share_link_id=844084422829">Miro page</a> storing this information.</p>
 
-    <h2 class="govuk-heading-l">Community Support service</h2>
+    <h2 class="govuk-heading-l">Current work</h2>
+    <div class="govuk-summary-card">
+      <div class="govuk-summary-card__title-wrapper">
+        <h2 class="govuk-summary-card__title">Navigation and IA</h2>
+      </div>
+      <div class="govuk-summary-card__content">
+        <dl class="govuk-summary-list">
+          <div class="govuk-summary-list__row">
+            <dt class="govuk-summary-list__key">Phase</dt>
+            <dd class="govuk-summary-list__value">{{ govukTag({ text: "In design" }) }}</dd>
+          </div>
+          <div class="govuk-summary-list__row">
+            <dt class="govuk-summary-list__key">Designers</dt>
+            <dd class="govuk-summary-list__value">Bethan Lumb, Finley Clark, Colin Jones, Naomi Wilcock</dd>
+          </div>
+          <div class="govuk-summary-list__row">
+            <dt class="govuk-summary-list__key">Summary</dt>
+            <dd class="govuk-summary-list__value">
+              <ul class="govuk-list govuk-list--bullet">
+                <li>Work to improve the navigation and IA across the service</li>
+              </ul>
+            </dd>
+          </div>
+          <div class="govuk-summary-list__row">
+            <dt class="govuk-summary-list__key">Last updated</dt>
+            <dd class="govuk-summary-list__value">December 2026</dd>
+          </div>
+        </dl>
+        <a class="govuk-button" href="/archive/rm/find-select-referral-type/enter-unique-identifier">Start prototype</a>
+      </div>
+    </div>
 
-    <h2 class="govuk-heading-m">Delivery partner views (MVP)</h2>
+    <h2 class="govuk-heading-l">Previous work</h2>
+    {% set archivedPrototypes %}
+    <h3 class="govuk-heading-m">Archived prototypes</h3>
+    <h4 class="govuk-heading-s">Delivery partner views (MVP)</h4>
     <table class="govuk-table">
       <thead class="govuk-table__head">
         <tr class="govuk-table__row">
@@ -265,9 +302,8 @@
       </tbody>
     </table>
 
-    <h2 class="govuk-heading-l">Archived prototypes</h2>
-    <h3 class="govuk-heading-m">Refer and monitor (R&amp;M)</h3>
-    <h3 class="govuk-heading-m">Service entry routes</h3>
+    <h4 class="govuk-heading-s">Refer and monitor (R&amp;M)</h4>
+    <h5 class="govuk-heading-s">Service entry routes</h5>
     <table class="govuk-table">
       <thead class="govuk-table__head">
         <tr class="govuk-table__row">
@@ -323,7 +359,7 @@
       </tbody>
     </table>
 
-    <h2 class="govuk-heading-m">Amend Refer and monitor (R&M)</h2>
+    <h5 class="govuk-heading-s">Amend Refer and monitor (R&amp;M)</h5>
     <table class="govuk-table">
       <thead class="govuk-table__head">
         <tr class="govuk-table__row">
@@ -396,6 +432,12 @@
         </tr>     
       </tbody>
     </table>
+
+    {% endset %}
+    {{ govukDetails({
+      summaryText: "Archive of previous work (2026)",
+      html: archivedPrototypes
+    }) }}
 
     <details class="govuk-details">
       <summary class="govuk-details__summary">
