@@ -8,6 +8,8 @@ Based on [Gov.UK Prototype Kit] v13, hosted on the [MoJ Cloud Platform].
 
 Run the command ```npm run dev``` and open http://localhost:3000 in a web browser.
 
+Current Community Support journeys are listed on the home page. Older journeys are listed under Archived prototypes and their views live in `app/views/archive/`; shared layouts and includes remain in `app/views/layouts/` and `app/views/includes/`.
+
 ## Deployment
 
 Create a new branch, work on the changes locally, raise a pull request from the branch.
