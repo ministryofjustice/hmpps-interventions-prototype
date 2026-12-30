@@ -1,0 +1,40 @@
+{% extends "v6/includes/booking-layout.html" %}
+{% set bookingTitle = "Check the details before booking the " + (selectedType | lower) %}
+{% if selectedType == "Initial contact session" %}{% set bookingTitle = "Check the details before booking the ICS" %}{% endif %}
+
+{% block bookingContent %}
+{% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+
+<h1 class="govuk-heading-l">{{ bookingTitle }}</h1>
+
+{% set rows = [
+  { key: { text: "Date" }, value: { text: date or "Not provided" } },
+  { key: { text: "Start time" }, value: { text: time or "Not provided" } },
+  { key: { text: "How the session will take place" }, value: { text: method or "Not provided" } }
+] %}
+{% if details.method == "office" %}
+  {% set ignored = rows.push({ key: { text: "Probation office" }, value: { text: details.office or "Not provided" } }) %}
+{% elif details.method == "address" %}
+  {% set addressHtml %}
+    {% if addressLines.length %}
+      {% for line in addressLines %}{{ line }}{% if not loop.last %}<br>{% endif %}{% endfor %}
+    {% else %}Not provided{% endif %}
+  {% endset %}
+  {% set ignored = rows.push({ key: { text: "Appointment address" }, value: { html: addressHtml } }) %}
+{% elif details.method == "phone" or details.method == "video" %}
+  {% set reason = details.phoneReason if details.method == "phone" else details.videoReason %}
+  {% set ignored = rows.push({ key: { text: "Reason the session is not in person" }, value: { text: reason or "Not provided" } }) %}
+{% endif %}
+{% set ignored = rows.push({ key: { text: "How " + firstName + " was informed about the session" }, value: { text: informed or "Not provided" } }) %}
+
+{{ govukSummaryList({
+  card: {
+    title: { text: selectedType },
+    actions: { items: [{ href: backUrl, text: "Change" }] }
+  },
+  rows: rows
+}) }}
+
+{{ govukButton({ text: "Save and continue", href: continueUrl }) }}
+{% endblock %}

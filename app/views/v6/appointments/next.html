@@ -1,0 +1,98 @@
+{% extends "v6/includes/booking-layout.html" %}
+{% set bookingTitle = "Book " + (selectedType | lower) %}
+{% if selectedType == "Initial contact session" %}{% set bookingTitle = bookingTitle + " (ICS)" %}{% endif %}
+
+{% block bookingContent %}
+{% from "govuk/components/input/macro.njk" import govukInput %}
+{% from "govuk/components/select/macro.njk" import govukSelect %}
+{% from "govuk/components/radios/macro.njk" import govukRadios %}
+{% from "govuk/components/checkboxes/macro.njk" import govukCheckboxes %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "moj/components/date-picker/macro.njk" import mojDatePicker %}
+
+<h1 class="govuk-heading-l">{{ bookingTitle }}</h1>
+<form method="post">
+  {{ mojDatePicker({
+    label: { text: "Session date", classes: "govuk-label--m" },
+    hint: { text: "For example, 10/7/2025." },
+    id: "session-date", name: "_date", value: details.date,
+    classes: "govuk-input--width-10"
+  }) }}
+
+  <div class="govuk-form-group">
+    <fieldset class="govuk-fieldset" aria-describedby="session-time-hint">
+      <legend class="govuk-fieldset__legend govuk-fieldset__legend--m">Start time</legend>
+      <div id="session-time-hint" class="govuk-hint">Use the 12-hour clock, for example 11:30am or 3pm.</div>
+      <div class="govuk-date-input">
+        <div class="govuk-date-input__item">
+          {{ govukInput({ label: { text: "Hours" }, id: "session-hour", name: "_hour", value: details.hour, classes: "govuk-input--width-2", inputmode: "numeric" }) }}
+        </div>
+        <div class="govuk-date-input__item">
+          {{ govukInput({ label: { text: "Minutes" }, id: "session-minute", name: "_minute", value: details.minute, classes: "govuk-input--width-2", inputmode: "numeric" }) }}
+        </div>
+        <div class="govuk-date-input__item">
+          {{ govukSelect({ label: { text: "am or pm" }, id: "session-period", name: "_period", classes: "v6-session-period", value: details.period, items: [
+            { value: "", text: "" }, { value: "am", text: "am" }, { value: "pm", text: "pm" }
+          ] }) }}
+        </div>
+      </div>
+    </fieldset>
+  </div>
+
+  {% set officeHtml %}
+    <div class="govuk-form-group">
+      <label class="govuk-label" for="probation-office">Select probation office</label>
+      <select class="govuk-select" id="probation-office" name="_office">
+        <option value="">Select probation office</option>
+        {% for office in probationOffices %}
+          <option value="{{ office }}"{% if office == details.office %} selected{% endif %}>{{ office }}</option>
+        {% endfor %}
+      </select>
+    </div>
+  {% endset %}
+  {% set addressHtml %}
+    {{ govukInput({ label: { text: "Address line 1" }, id: "address-line-1", name: "_addressLine1", value: details.addressLine1,
+      autocomplete: "address-line1" }) }}
+    {{ govukInput({ label: { text: "Address line 2 (optional)" }, id: "address-line-2", name: "_addressLine2", value: details.addressLine2,
+      autocomplete: "address-line2" }) }}
+    {{ govukInput({ label: { text: "Town or city" }, id: "address-town", name: "_town", value: details.town,
+      autocomplete: "address-level2" }) }}
+    {{ govukInput({ label: { text: "County (optional)" }, id: "address-county", name: "_county", value: details.county }) }}
+    {{ govukInput({ label: { text: "Postcode" }, id: "address-postcode", name: "_postcode", value: details.postcode,
+      autocomplete: "postal-code" }) }}
+  {% endset %}
+  {% set phoneHtml %}
+    {{ govukInput({ label: { text: "Reason the session is not in person" }, id: "phone-reason", name: "_phoneReason", value: details.phoneReason }) }}
+  {% endset %}
+  {% set videoHtml %}
+    {{ govukInput({ label: { text: "Reason the session is not in person" }, id: "video-reason", name: "_videoReason", value: details.videoReason }) }}
+  {% endset %}
+  {{ govukRadios({
+    name: "_method", value: details.method, classes: "v6-session-method",
+    fieldset: { legend: { text: "How will the session take place?", classes: "govuk-fieldset__legend--m" } },
+    items: [
+      { divider: "In person" },
+      { id: "session-method", value: "office", text: "Probation office", conditional: { html: officeHtml } },
+      { value: "address", text: "Another address", conditional: { html: addressHtml } },
+      { divider: "Remote" },
+      { value: "phone", text: "Phone call", conditional: { html: phoneHtml } },
+      { value: "video", text: "Video call", conditional: { html: videoHtml } }
+    ]
+  }) }}
+
+  {% set otherContactHtml %}
+    {{ govukInput({ label: { text: "Other contact method" }, id: "other-contact", name: "_otherContact", value: details.otherContact }) }}
+  {% endset %}
+  {{ govukCheckboxes({
+    idPrefix: "informed", name: "_informed", values: details.informed,
+    fieldset: { legend: { text: "How was " + firstName + " informed about the session?", classes: "govuk-fieldset__legend--m" } },
+    hint: { text: "Select all that apply." },
+    items: [
+      { value: "Email", text: "Email" }, { value: "Phone call", text: "Phone call" },
+      { value: "Text message", text: "Text message" },
+      { value: "Other", text: "Other", conditional: { html: otherContactHtml } }
+    ]
+  }) }}
+  {{ govukButton({ text: "Continue" }) }}
+</form>
+{% endblock %}

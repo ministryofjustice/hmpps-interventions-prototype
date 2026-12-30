@@ -5,6 +5,17 @@
 
 // Add extra styles here
 
+.v6-session-period {
+    min-width: 0;
+    width: 4.5em;
+}
+
+.v6-session-method .govuk-radios__divider {
+    width: auto;
+    text-align: left;
+    font-weight: bold;
+}
+
 .v6-profile-banner {
     background-color: #1d70b8;
     padding: 20px;

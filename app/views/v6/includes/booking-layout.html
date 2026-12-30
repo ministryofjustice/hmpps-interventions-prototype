@@ -1,0 +1,25 @@
+{% extends "v6/includes/layout.html" %}
+
+{% set activeSection = "cases" %}
+
+{% block pageTitle %}
+  {{ bookingTitle }} – {{ serviceName }} – GOV.UK Prototype Kit
+{% endblock %}
+
+{% block beforeContent %}
+<p class="govuk-body-s govuk-!-margin-top-2 govuk-!-margin-bottom-2">
+  <strong>{{ breadcrumbName }}</strong>
+  &nbsp; CRN: {{ caseDetails.crn }} &nbsp;|&nbsp; Date of birth: {{ formattedDateOfBirth }}
+</p>
+<hr class="govuk-section-break govuk-section-break--visible">
+{% from "govuk/components/back-link/macro.njk" import govukBackLink %}
+{{ govukBackLink({ href: backUrl, text: "Back" }) }}
+{% endblock %}
+
+{% block content %}
+<div class="govuk-grid-row">
+  <div class="govuk-grid-column-two-thirds">
+    {% block bookingContent %}{% endblock %}
+  </div>
+</div>
+{% endblock %}

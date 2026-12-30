@@ -1,0 +1,27 @@
+{% extends "v6/includes/booking-layout.html" %}
+{% set bookingTitle = "Appointment type" %}
+
+{% block bookingContent %}
+{% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
+{% from "govuk/components/radios/macro.njk" import govukRadios %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+
+{% if error %}
+  {{ govukErrorSummary({
+    titleText: "There is a problem",
+    errorList: [{ text: error, href: "#appointment-type" }]
+  }) }}
+{% endif %}
+
+<form method="post">
+  {{ govukRadios({
+    idPrefix: "appointment-type",
+    name: "_appointmentType",
+    value: selectedType,
+    fieldset: { legend: { text: "Appointment type", isPageHeading: true, classes: "govuk-fieldset__legend--l" } },
+    errorMessage: { text: error } if error else null,
+    items: appointmentTypeItems
+  }) }}
+  {{ govukButton({ text: "Continue" }) }}
+</form>
+{% endblock %}

@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict')
 const test = require('node:test')
+const { execFileSync } = require('node:child_process')
 const nunjucks = require(require.resolve('nunjucks', { paths: [require.resolve('govuk-prototype-kit')] }))
 
 class LayoutStub extends nunjucks.Loader {
@@ -21,8 +22,10 @@ const templates = new nunjucks.Environment([
 ], { autoescape: true })
 
 const handlers = new Map()
+const postHandlers = new Map()
 require('../app/views/v6/_routes')({
-  get: (path, callback) => handlers.set(path, callback)
+  get: (path, callback) => handlers.set(path, callback),
+  post: (path, callback) => postHandlers.set(path, callback)
 })
 
 function render(query, status = 'open') {
@@ -141,6 +144,7 @@ test('all profile pages render the selected tab and keep the case CRN in navigat
           }
           if (section === 'appointments') {
             assert.match(html, /Book appointment/)
+            assert.ok(html.includes(`href="/referral-details/${crn}/appointments/book"`))
             assert.match(html, /<h3 class="govuk-heading-m">Upcoming appointments<\/h3>/)
             assert.match(html, /There are no upcoming appointments\./)
             assert.match(html, /<h3 class="govuk-heading-m">Past appointments<\/h3>/)
@@ -164,6 +168,351 @@ test('all profile pages render the selected tab and keep the case CRN in navigat
       })
     }
   }
+})
+
+test('appointment booking shows the type choices for the selected case', () => {
+  const handler = handlers.get('/referral-details/:crn/appointments/book')
+  handler({ params: { crn: 'X123456' }, session: {} }, {
+    render: (template, data) => {
+      const html = templates.render(`${template}.html`, data)
+      assert.match(html, /Alex River/)
+      assert.match(html, /X123456/)
+      assert.match(html, /20 Feb 1975/)
+      assert.match(html, /Appointment type/)
+      for (const type of ['Contact session', 'Initial contact session', 'Handover session', 'Post-release session', 'Pre-release session']) {
+        assert.ok(html.includes(type))
+      }
+      assert.ok(html.includes('href="/referral-details/X123456/appointments"'))
+    }
+  })
+})
+
+test('appointment type is validated, saved per case and restored when going back', () => {
+  const post = postHandlers.get('/referral-details/:crn/appointments/book')
+  const get = handlers.get('/referral-details/:crn/appointments/book')
+  const next = handlers.get('/referral-details/:crn/appointments/book/next')
+  const session = {}
+  let status
+  for (const invalid of [undefined, 'not a type']) {
+    post({ params: { crn: 'X123456' }, body: { _appointmentType: invalid }, session }, {
+      status: value => {
+        status = value
+        return { render: (template, data) => {
+          const html = templates.render(`${template}.html`, data)
+          assert.match(html, /Select an appointment type/)
+          assert.match(html, /href="#appointment-type"/)
+        } }
+      }
+    })
+    assert.equal(status, 400)
+    assert.equal(session.data.v6AppointmentTypes, undefined)
+  }
+
+  for (const [crn, type] of [['X123456', 'Handover session'], ['C123456', 'Contact session']]) {
+    post({ params: { crn }, body: { _appointmentType: type }, session }, {
+      redirect: url => assert.equal(url, `/referral-details/${crn}/appointments/book/next`)
+    })
+  }
+  get({ params: { crn: 'X123456' }, session }, {
+    render: (template, data) => {
+      const html = templates.render(`${template}.html`, data)
+      assert.match(html, /value="Handover session"\s+checked/)
+    }
+  })
+  next({ params: { crn: 'C123456' }, session }, {
+    render: (template, data) => {
+      const html = templates.render(`${template}.html`, data)
+      assert.match(html, /Book contact session/)
+      assert.match(html, /How was Morgan informed about the session\?/)
+      assert.ok(html.includes('href="/referral-details/C123456/appointments/book"'))
+    }
+  })
+})
+
+test('session details form reflects the selected type and renders the requested questions', () => {
+  const session = { data: { v6AppointmentTypes: { X123456: 'Initial contact session' } } }
+  handlers.get('/referral-details/:crn/appointments/book/next')({ params: { crn: 'X123456' }, session }, {
+    render: (template, data) => {
+      const html = templates.render(`${template}.html`, data)
+      for (const text of [
+        'Book initial contact session (ICS)', 'Session date', 'Start time',
+        'How will the session take place?', 'In person', 'Probation office', 'Another address',
+        'Remote', 'Phone call', 'Video call', 'How was Alex informed about the session?',
+        'Email', 'Text message', 'Other contact method'
+      ]) assert.ok(html.includes(text), `Missing ${text}`)
+      assert.match(html, /class="govuk-grid-column-two-thirds"[\s\S]*<form method="post">/)
+      assert.match(html, /class="moj-datepicker"[^>]*data-module="moj-date-picker"/)
+      assert.match(html, /class="[^"]*moj-js-datepicker-input[^"]*"[^>]*id="session-date"[^>]*type="text"/)
+      assert.match(html, /class="govuk-select\s+v6-session-period" id="session-period"/)
+      assert.match(html, /data-aria-controls="conditional-session-method"/)
+    }
+  })
+})
+
+test('session details persist per case and restore after returning', () => {
+  const post = postHandlers.get('/referral-details/:crn/appointments/book/next')
+  const get = handlers.get('/referral-details/:crn/appointments/book/next')
+  const session = { data: { v6AppointmentTypes: { X123456: 'Initial contact session', C123456: 'Contact session' } } }
+  const body = {
+    _date: '20/2/2027', _hour: '11', _minute: '30', _period: 'am',
+    _method: 'phone', _phoneReason: 'Travel', _videoReason: 'Previous value',
+    _informed: ['Email', 'Other'], _otherContact: 'Letter'
+  }
+  post({ params: { crn: 'X123456' }, body, session }, {
+    redirect: url => assert.equal(url, '/referral-details/X123456/appointments/book/review')
+  })
+  assert.equal(session.data.v6AppointmentDetails.X123456.videoReason, '')
+  assert.equal(session.data.v6AppointmentDetails.X123456.date, '2027-02-20')
+  get({ params: { crn: 'X123456' }, session }, {
+    render: (template, data) => {
+      const html = templates.render(`${template}.html`, data)
+      assert.match(html, /value="20\/2\/2027"/)
+      assert.match(html, /value="phone"\s+checked/)
+      assert.match(html, /value="Other"\s+checked/)
+      assert.match(html, /value="Letter"/)
+    }
+  })
+  get({ params: { crn: 'C123456' }, session }, {
+    render: (template, data) => assert.equal(data.details.date, undefined)
+  })
+  handlers.get('/referral-details/:crn/appointments/book/review')({ params: { crn: 'X123456' }, session }, {
+    render: (template, data) => {
+      const html = templates.render(`${template}.html`, data)
+      for (const text of ['Check the details before booking the ICS', 'Initial contact session', '20 February 2027', '11:30am', 'Remote: phone call', 'Travel', 'Email, Other: Letter']) {
+        assert.ok(html.includes(text), `Missing ${text}`)
+      }
+      assert.ok(html.includes('href="/referral-details/X123456/appointments/book/next"'))
+      assert.match(html, /class="govuk-link" href="\/referral-details\/X123456\/appointments\/book\/next"/)
+      assert.ok(html.includes('href="/referral-details/X123456/appointments/book/review/next"'))
+      assert.match(html, /Save and continue/)
+    }
+  })
+  handlers.get('/referral-details/:crn/appointments/book/review/next')({ params: { crn: 'X123456' }, session }, {
+    render: (template, data) => {
+      const html = templates.render(`${template}.html`, data)
+      assert.match(html, /The appointment has not been booked/)
+    }
+  })
+  postHandlers.get('/referral-details/:crn/appointments/book')({
+    params: { crn: 'X123456' }, body: { _appointmentType: 'Handover session' }, session
+  }, { redirect: () => {} })
+  assert.equal(session.data.v6AppointmentDetails.X123456, undefined)
+})
+
+test('session details allow an unselected probation office', () => {
+  const session = { data: { v6AppointmentTypes: { X123456: 'Contact session' } } }
+  const post = postHandlers.get('/referral-details/:crn/appointments/book/next')
+  const body = { _date: '01/05/2027', _hour: '3', _minute: '00', _period: 'pm', _method: 'office', _informed: 'Email' }
+  post({ params: { crn: 'X123456' }, body, session }, {
+    redirect: url => assert.equal(url, '/referral-details/X123456/appointments/book/review')
+  })
+  assert.equal(session.data.v6AppointmentDetails.X123456.office, '')
+  post({ params: { crn: 'X123456' }, body: { ...body, _office: 'Bedford: Bedford Probation Office' }, session }, {
+    redirect: url => assert.equal(url, '/referral-details/X123456/appointments/book/review')
+  })
+  assert.equal(session.data.v6AppointmentDetails.X123456.office, 'Bedford: Bedford Probation Office')
+})
+
+test('another address uses separate fields and restores saved answers', () => {
+  const session = { data: { v6AppointmentTypes: { X123456: 'Contact session' } } }
+  const post = postHandlers.get('/referral-details/:crn/appointments/book/next')
+  const get = handlers.get('/referral-details/:crn/appointments/book/next')
+  const request = {
+    params: { crn: 'X123456' }, session,
+    body: { _date: '01/05/2027', _hour: '3', _minute: '00', _period: 'pm', _method: 'address', _informed: 'Email' }
+  }
+  post(request, {
+    redirect: url => assert.equal(url, '/referral-details/X123456/appointments/book/review')
+  })
+  get({ params: request.params, session }, {
+    render: (template, data) => {
+      const html = templates.render(`${template}.html`, data)
+      for (const text of ['Address line 1', 'Address line 2 (optional)', 'Town or city', 'County (optional)', 'Postcode']) {
+        assert.ok(html.includes(text))
+      }
+      assert.match(html, /value="address"\s+checked/)
+    }
+  })
+
+  request.body = { ...request.body, _addressLine1: '1 Example Road', _town: 'Bedford', _postcode: 'MK40 1AA' }
+  post(request, { redirect: url => assert.equal(url, '/referral-details/X123456/appointments/book/review') })
+  assert.equal(session.data.v6AppointmentDetails.X123456.addressLine2, '')
+  assert.equal(session.data.v6AppointmentDetails.X123456.county, '')
+  get({ params: request.params, session }, {
+    render: (template, data) => {
+      const html = templates.render(`${template}.html`, data)
+      for (const value of ['1 Example Road', 'Bedford', 'MK40 1AA']) assert.ok(html.includes(`value="${value}"`))
+    }
+  })
+
+  request.body = { ...request.body, _addressLine2: 'Floor 2', _county: 'Bedfordshire' }
+  post(request, { redirect: () => {} })
+  assert.equal(session.data.v6AppointmentDetails.X123456.addressLine2, 'Floor 2')
+  assert.equal(session.data.v6AppointmentDetails.X123456.county, 'Bedfordshire')
+  handlers.get('/referral-details/:crn/appointments/book/review')({ params: request.params, session }, {
+    render: (template, data) => {
+      const html = templates.render(`${template}.html`, data)
+      for (const text of ['1 May 2027', '3pm', 'In person: another address', '1 Example Road', 'Floor 2', 'Bedford', 'Bedfordshire', 'MK40 1AA', 'Email']) {
+        assert.ok(html.includes(text), `Missing ${text}`)
+      }
+      assert.match(html, /1 Example Road<br>\s*Floor 2<br>/)
+      assert.ok(html.includes('href="/referral-details/X123456/appointments/book/next"'))
+    }
+  })
+})
+
+test('review handles empty, partial and untrusted answers without inventing details', () => {
+  const session = { data: { v6AppointmentTypes: { X123456: 'Contact session' } } }
+  const post = postHandlers.get('/referral-details/:crn/appointments/book/next')
+  const review = handlers.get('/referral-details/:crn/appointments/book/review')
+  const params = { crn: 'X123456' }
+
+  post({ params, body: {}, session }, { redirect: () => {} })
+  review({ params, session }, { render: (template, data) => {
+    const html = templates.render(`${template}.html`, data)
+    assert.match(html, /Check the details before booking the contact session/)
+    assert.ok((html.match(/Not provided/g) || []).length >= 4)
+  } })
+
+  post({ params, body: {
+    _date: 'not a date', _minute: '20', _period: 'pm', _method: 'address',
+    _addressLine1: '<script>alert(1)</script>', _informed: 'Other', _otherContact: 'Letter'
+  }, session }, { redirect: () => {} })
+  review({ params, session }, { render: (template, data) => {
+    const html = templates.render(`${template}.html`, data)
+    assert.ok(html.includes('not a date'))
+    assert.ok(html.includes('Minutes: 20, am or pm: pm'))
+    assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'))
+    assert.ok(!html.includes('<script>alert(1)</script>'))
+    assert.ok(html.includes('Other: Letter'))
+  } })
+})
+
+test('review displays the selected probation office or video reason', () => {
+  const session = { data: { v6AppointmentTypes: { X123456: 'Handover session' } } }
+  const post = postHandlers.get('/referral-details/:crn/appointments/book/next')
+  const review = handlers.get('/referral-details/:crn/appointments/book/review')
+  const params = { crn: 'X123456' }
+  for (const [body, expected] of [
+    [{ _method: 'office', _office: 'Bedford: Bedford Probation Office', _hour: '3', _minute: '0', _period: 'pm' }, ['In person: probation office', 'Bedford: Bedford Probation Office', '3pm']],
+    [{ _method: 'video', _videoReason: 'Distance', _hour: '3', _minute: '5', _period: 'pm' }, ['Remote: video call', 'Distance', '3:05pm']]
+  ]) {
+    post({ params, body, session }, { redirect: () => {} })
+    review({ params, session }, { render: (template, data) => {
+      const html = templates.render(`${template}.html`, data)
+      for (const text of expected) assert.ok(html.includes(text), `Missing ${text}`)
+    } })
+  }
+})
+
+test('existing single-line address remains available when returning to the form', () => {
+  const session = {
+    data: {
+      v6AppointmentTypes: { X123456: 'Contact session' },
+      v6AppointmentDetails: { X123456: { date: '2027-05-01', method: 'address', address: '1 Example Road' } }
+    }
+  }
+  handlers.get('/referral-details/:crn/appointments/book/next')({ params: { crn: 'X123456' }, session }, {
+    render: (template, data) => {
+      const html = templates.render(`${template}.html`, data)
+      assert.match(html, /id="address-line-1"[^>]*value="1 Example Road"/)
+    }
+  })
+})
+
+test('session details allow empty and invalid inputs and retain entered dates', () => {
+  const session = { data: { v6AppointmentTypes: { X123456: 'Contact session' } } }
+  const post = postHandlers.get('/referral-details/:crn/appointments/book/next')
+  const body = { _hour: '3', _minute: '00', _period: 'pm', _method: 'phone', _phoneReason: 'Travel', _informed: 'Email' }
+
+  post({ params: { crn: 'X123456' }, body: {}, session }, {
+    redirect: url => assert.equal(url, '/referral-details/X123456/appointments/book/review')
+  })
+  for (const date of ['', '29/2/2027', '31/04/2027', '2027-02-30', 'not a date']) {
+    post({ params: { crn: 'X123456' }, body: { ...body, _date: date, _hour: '99' }, session }, {
+      redirect: url => assert.equal(url, '/referral-details/X123456/appointments/book/review')
+    })
+    handlers.get('/referral-details/:crn/appointments/book/next')({ params: { crn: 'X123456' }, session }, {
+      render: (template, data) => {
+        assert.equal(data.details.date, date)
+        assert.equal(data.details.hour, '99')
+      }
+    })
+  }
+  post({ params: { crn: 'X123456' }, body: { ...body, _date: '29/02/2028' }, session }, {
+    redirect: url => assert.equal(url, '/referral-details/X123456/appointments/book/review')
+  })
+  assert.equal(session.data.v6AppointmentDetails.X123456.date, '2028-02-29')
+})
+
+test('prototype kit Clear data clears case-specific booking answers', () => {
+  const script = `
+    const assert = require('node:assert/strict')
+    const { postClearDataHandler } = require('./node_modules/govuk-prototype-kit/lib/manage-prototype/handlers')
+    const get = new Map()
+    const post = new Map()
+    require('./app/views/v6/_routes')({
+      get: (path, handler) => get.set(path, handler),
+      post: (path, handler) => post.set(path, handler)
+    })
+    const session = { data: { unrelated: 'example' } }
+    for (const crn of ['X123456', 'C123456']) {
+      post.get('/referral-details/:crn/appointments/book')(
+        { params: { crn }, body: { _appointmentType: 'Contact session' }, session },
+        { redirect: () => {} }
+      )
+      post.get('/referral-details/:crn/appointments/book/next')(
+        { params: { crn }, body: { _date: '20/2/2027' }, session },
+        { redirect: () => {} }
+      )
+    }
+    assert.equal(session.data.v6AppointmentTypes.X123456, 'Contact session')
+    assert.equal(session.data.v6AppointmentDetails.C123456.date, '2027-02-20')
+    assert.equal(session.data.unrelated, 'example')
+    postClearDataHandler({ session }, { send: () => {} })
+    assert.deepEqual(session.data, {})
+    for (const crn of ['X123456', 'C123456']) {
+      get.get('/referral-details/:crn/appointments/book')(
+        { params: { crn }, session },
+        { render: (template, data) => assert.equal(data.selectedType, undefined) }
+      )
+      get.get('/referral-details/:crn/appointments/book/review')(
+        { params: { crn }, session },
+        { redirect: url => assert.equal(url, '/referral-details/' + crn + '/appointments/book') }
+      )
+    }
+    process.exit(0)
+  `
+  execFileSync(process.execPath, ['-e', script], { cwd: process.cwd(), timeout: 15000 })
+})
+
+test('legacy booking answers are not restored after Clear data', () => {
+  const session = {
+    data: {},
+    v6AppointmentTypes: { X123456: 'Contact session' },
+    v6AppointmentDetails: { X123456: { date: '2027-05-01' } }
+  }
+  handlers.get('/referral-details/:crn/appointments/book')({ params: { crn: 'X123456' }, session }, {
+    render: (template, data) => assert.equal(data.selectedType, undefined)
+  })
+  assert.equal(session.v6AppointmentTypes, undefined)
+  assert.equal(session.v6AppointmentDetails, undefined)
+})
+
+test('booking rejects unknown cases and redirects to type selection without an answer', () => {
+  const get = handlers.get('/referral-details/:crn/appointments/book')
+  const post = postHandlers.get('/referral-details/:crn/appointments/book')
+  const next = handlers.get('/referral-details/:crn/appointments/book/next')
+  const response = { status: code => {
+    assert.equal(code, 404)
+    return { send: message => assert.equal(message, 'Case not found') }
+  } }
+  get({ params: { crn: 'missing' }, session: {} }, response)
+  post({ params: { crn: 'missing' }, body: {}, session: {} }, response)
+  next({ params: { crn: 'missing' }, session: {} }, response)
+  next({ params: { crn: 'X123456' }, session: {} }, {
+    redirect: url => assert.equal(url, '/referral-details/X123456/appointments/book')
+  })
 })
 
 test('unknown profile sections return a 404', () => {
