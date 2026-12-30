@@ -14,6 +14,7 @@ require('./views/archive/IPB-265/_routes')(router);
 require('./views/archive/v3/_routes')(router);
 require('./views/archive/v4/_routes')(router);
 require('./views/archive/v5/_routes')(router);
+require('./views/v6/_routes')(router);
 
 router.post('/attendance-unhappy', function(request, response) {
 

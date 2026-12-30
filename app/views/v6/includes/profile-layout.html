@@ -1,0 +1,38 @@
+{% extends "v6/includes/layout.html" %}
+
+{% set activeSection = "cases" %}
+{% set profileUrl = "/referral-details/" + (caseDetails.crn | urlencode) %}
+
+{% block pageTitle %}
+  {{ currentTab.label }} – {{ caseDetails.name }} – {{ serviceName }} – GOV.UK Prototype Kit
+{% endblock %}
+
+{% block beforeContent %}
+{% from "govuk/components/breadcrumbs/macro.njk" import govukBreadcrumbs %}
+{{ govukBreadcrumbs({
+  items: [{
+    text: "Cases",
+    href: casesUrl
+  }, {
+    text: breadcrumbName,
+    href: profileUrl
+  }, {
+    text: currentTab.label
+  }]
+}) }}
+{% endblock %}
+
+{% block content %}
+<div class="v6-profile-banner govuk-!-margin-bottom-6">
+  <h1 class="govuk-heading-xl govuk-!-margin-bottom-2">{{ breadcrumbName }}</h1>
+  <p class="govuk-body-l govuk-!-margin-bottom-2"><strong>CRN:</strong> {{ caseDetails.crn }}</p>
+  <p class="govuk-body govuk-!-margin-bottom-0"><strong>Date of birth:</strong> {{ formattedDateOfBirth }} ({{ age }} years old)</p>
+</div>
+{% from "moj/components/sub-navigation/macro.njk" import mojSubNavigation %}
+{{ mojSubNavigation({
+  label: "Case details",
+  items: navigationItems
+}) }}
+
+{% block profileContent %}{% endblock %}
+{% endblock %}

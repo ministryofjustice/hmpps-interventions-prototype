@@ -1,0 +1,10 @@
+{% extends "v6/includes/profile-layout.html" %}
+
+{% block profileContent %}
+<h2 class="govuk-heading-l">Notes</h2>
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{{ govukButton({ text: "Add a note", type: "button" }) }}
+
+<h3 class="govuk-heading-m">Added notes</h3>
+<p class="govuk-body">No notes have been added yet.</p>
+{% endblock %}

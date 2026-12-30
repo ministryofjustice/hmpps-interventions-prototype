@@ -1,0 +1,100 @@
+{% extends "v6/includes/layout.html" %}
+
+{% set activeSection = "cases" %}
+{% set casePageName = "Closed cases" if activeCaseStatus == "closed" else "Open cases" %}
+{% set casePageUrl = "/v6/cases/" + activeCaseStatus %}
+
+{% block pageTitle %}
+  {{ casePageName }} – {{ serviceName }} – GOV.UK Prototype Kit
+{% endblock %}
+
+{% block content %}
+<h1 class="govuk-heading-l">Cases</h1>
+
+{% from "govuk/components/input/macro.njk" import govukInput %}
+{% from "govuk/components/checkboxes/macro.njk" import govukCheckboxes %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/tag/macro.njk" import govukTag %}
+
+<div class="govuk-grid-row">
+  <div class="govuk-grid-column-one-quarter">
+    <form action="{{ casePageUrl }}" method="get">
+      <div class="moj-filter">
+        <div class="moj-filter__header">
+          <div class="moj-filter__header-title">
+            <h2 class="govuk-heading-m">Filters</h2>
+          </div>
+        </div>
+        <div class="moj-filter__content">
+          <div class="moj-filter__options">
+            <div class="govuk-button-group">
+              {{ govukButton({ text: "Apply filters" }) }}
+              <a class="govuk-link" href="{{ casePageUrl }}">Clear filters</a>
+            </div>
+
+            {{ govukInput({
+              label: { text: "Name or CRN", classes: "govuk-label--s" },
+              id: "case-name",
+              name: "caseName",
+              value: caseName
+            }) }}
+
+            {{ govukCheckboxes({
+              name: "caseAssignedToMe",
+              fieldset: { legend: { text: "Heading", classes: "govuk-fieldset__legend--s" } },
+              classes: "govuk-checkboxes--small",
+              items: [{
+                value: "yes",
+                text: "Assigned to me",
+                checked: assignedToMe
+              }]
+            }) }}
+          </div>
+        </div>
+      </div>
+    </form>
+  </div>
+
+  <div class="govuk-grid-column-three-quarters">
+    {% include "v6/includes/cases-navigation.html" %}
+    <p class="govuk-body-s govuk-!-text-align-right">
+      {% if cases | length %}
+        Showing <strong>1</strong> to <strong>{{ cases | length }}</strong> of <strong>{{ cases | length }}</strong> results
+      {% else %}
+        Showing <strong>0</strong> results
+      {% endif %}
+    </p>
+
+    <div class="moj-scrollable-pane">
+      <table class="govuk-table" data-module="moj-sortable-table">
+        <caption class="govuk-table__caption govuk-table__caption--m">{{ casePageName }}</caption>
+        <thead class="govuk-table__head">
+          <tr class="govuk-table__row">
+            <th scope="col" class="govuk-table__header" aria-sort="none">Name and CRN</th>
+            <th scope="col" class="govuk-table__header" aria-sort="none">Referral number</th>
+            <th scope="col" class="govuk-table__header" aria-sort="none">Date received</th>
+            <th scope="col" class="govuk-table__header" aria-sort="none">Assigned to</th>
+            <th scope="col" class="govuk-table__header" aria-sort="none">Sentence end date</th>
+            <th scope="col" class="govuk-table__header" aria-sort="none">Status</th>
+          </tr>
+        </thead>
+        <tbody class="govuk-table__body">
+          {% for case in cases %}
+          <tr class="govuk-table__row">
+            <td class="govuk-table__cell"><a class="govuk-link" href="/referral-details/{{ case.crn | urlencode }}">{{ case.name }}</a><br>{{ case.crn }}</td>
+            <td class="govuk-table__cell">{{ case.referralNumber }}</td>
+            <td class="govuk-table__cell" data-sort-value="{{ case.receivedSort }}">{{ case.dateReceived }}</td>
+            <td class="govuk-table__cell">{{ case.assignedTo }}</td>
+            <td class="govuk-table__cell" data-sort-value="{{ case.sentenceSort }}">{{ case.sentenceEnd }}</td>
+            <td class="govuk-table__cell">{{ govukTag({ text: case.status, classes: "govuk-tag--" + case.statusColour }) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if not cases | length %}
+      <p class="govuk-body">No cases match the selected filters.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

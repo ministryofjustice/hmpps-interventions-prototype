@@ -1,0 +1,8 @@
+{% extends "v6/includes/profile-layout.html" %}
+
+{% block profileContent %}
+<h2 class="govuk-heading-l">Action plan</h2>
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{{ govukButton({ text: "Create an action plan", type: "button" }) }}
+<p class="govuk-body">{{ firstName }} does not have an action plan yet.</p>
+{% endblock %}

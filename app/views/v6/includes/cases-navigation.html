@@ -1,0 +1,13 @@
+{% from "moj/components/sub-navigation/macro.njk" import mojSubNavigation %}
+{{ mojSubNavigation({
+  label: "Case status",
+  items: [{
+    text: "Open cases",
+    href: "/v6/cases/open",
+    active: activeCaseStatus == "open"
+  }, {
+    text: "Closed cases",
+    href: "/v6/cases/closed",
+    active: activeCaseStatus == "closed"
+  }]
+}) }}

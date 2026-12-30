@@ -1,0 +1,23 @@
+{% extends "v6/includes/profile-layout.html" %}
+
+{% block profileContent %}
+<h2 class="govuk-heading-l">Referral details</h2>
+<dl class="govuk-summary-list">
+  <div class="govuk-summary-list__row">
+    <dt class="govuk-summary-list__key">Referral number</dt>
+    <dd class="govuk-summary-list__value">{{ caseDetails.referralNumber }}</dd>
+  </div>
+  <div class="govuk-summary-list__row">
+    <dt class="govuk-summary-list__key">Date received</dt>
+    <dd class="govuk-summary-list__value">{{ caseDetails.dateReceived }}</dd>
+  </div>
+  <div class="govuk-summary-list__row">
+    <dt class="govuk-summary-list__key">Assigned to</dt>
+    <dd class="govuk-summary-list__value">{{ caseDetails.assignedTo }}</dd>
+  </div>
+  <div class="govuk-summary-list__row">
+    <dt class="govuk-summary-list__key">Status</dt>
+    <dd class="govuk-summary-list__value">{{ caseDetails.status }}</dd>
+  </div>
+</dl>
+{% endblock %}

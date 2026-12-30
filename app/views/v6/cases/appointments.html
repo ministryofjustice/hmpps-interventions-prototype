@@ -1,0 +1,13 @@
+{% extends "v6/includes/profile-layout.html" %}
+
+{% block profileContent %}
+<h2 class="govuk-heading-l">Appointments</h2>
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{{ govukButton({ text: "Book appointment", type: "button" }) }}
+
+<h3 class="govuk-heading-m">Upcoming appointments</h3>
+<p class="govuk-body">There are no upcoming appointments.</p>
+
+<h3 class="govuk-heading-m">Past appointments</h3>
+<p class="govuk-body">There are no past appointments.</p>
+{% endblock %}
