@@ -1,0 +1,37 @@
+{% extends "v6/includes/action-plan-layout.html" %}
+
+{% block actionPlanContent %}
+{% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
+{% from "govuk/components/radios/macro.njk" import govukRadios %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+
+{% if error %}
+  {{ govukErrorSummary({
+    titleText: "There is a problem",
+    errorList: [{ text: error, href: "#remove-activity" }]
+  }) }}
+{% endif %}
+
+<form method="post">
+  {{ govukRadios({
+    idPrefix: "remove-activity",
+    name: "_removeActivity",
+    fieldset: {
+      legend: {
+        text: "Are you sure you want to remove this activity?",
+        isPageHeading: true,
+        classes: "govuk-fieldset__legend--l"
+      }
+    },
+    hint: {
+      text: "This is the only activity in the action plan. If you remove it, you will need to start the action plan again."
+    } if lastActivity else null,
+    errorMessage: { text: error } if error else null,
+    items: [
+      { value: "yes", text: "Yes" },
+      { value: "no", text: "No" }
+    ]
+  }) }}
+  {{ govukButton({ text: "Save and continue" }) }}
+</form>
+{% endblock %}

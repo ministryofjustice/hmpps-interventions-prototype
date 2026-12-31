@@ -154,6 +154,7 @@ test('all profile pages render the selected tab and keep the case CRN in navigat
           }
           if (section === 'action-plan') {
             assert.match(html, /Create an action plan/)
+            assert.ok(html.includes(`href="/referral-details/${crn}/action-plan/create"`))
             const firstName = crn === 'X123456' ? 'Alex' : 'Morgan'
             assert.ok(html.includes(`${firstName} does not have an action plan yet.`))
             assert.ok(html.indexOf('Create an action plan') < html.indexOf(`${firstName} does not have an action plan yet.`))
@@ -167,6 +168,517 @@ test('all profile pages render the selected tab and keep the case CRN in navigat
         }
       })
     }
+  }
+})
+
+test('action-plan creation starts the standalone area-of-need journey', () => {
+  handlers.get('/referral-details/:crn/action-plan/create')({ params: { crn: 'X123456' }, session: {} }, {
+    render: (template, data) => {
+      assert.equal(template, 'v6/action-plans/area-of-need')
+      assert.equal(data.backUrl, '/referral-details/X123456/action-plan')
+      const html = templates.render(`${template}.html`, data)
+      assert.match(html, /Area of need/)
+      assert.match(html, /Show the needs identified in the referral/)
+      assert.ok(html.includes('Thinking behaviours and attitudes'))
+      for (const need of [
+        'Accommodation',
+        'Employment and education',
+        'Finances',
+        'Personal relationships and community',
+        'Drug use',
+        'Alcohol use',
+        'Health and wellbeing'
+      ]) {
+        assert.ok(html.includes(need), `Missing need: ${need}`)
+      }
+      assert.deepEqual(
+        [...html.matchAll(/class="govuk-radios__input"[^>]*value="([^"]+)"/g)].map(match => match[1]),
+        [
+          'Accommodation',
+          'Employment and education',
+          'Finances',
+          'Drug use',
+          'Alcohol use',
+          'Health and wellbeing',
+          'Personal relationships and community'
+        ]
+      )
+      assert.match(html, /Select one option\. You can select more needs later\./)
+      assert.match(html, /type="submit"[\s\S]*Continue/)
+      assert.ok(html.includes('href="/referral-details/X123456/action-plan"'))
+      assert.doesNotMatch(html, /moj-sub-navigation|govuk-breadcrumbs/)
+    }
+  })
+})
+
+test('area of need sends choices with alternatives to outcomes and predefined needs to activities', () => {
+  const post = postHandlers.get('/referral-details/:crn/action-plan/create')
+  const session = {}
+  for (const [need, slug] of [
+    ['Accommodation', 'accommodation'],
+    ['Personal relationships and community', 'personal-relationships-and-community']
+  ]) {
+    post({ params: { crn: 'X123456' }, body: { _need: need }, session }, {
+      redirect: url => assert.equal(
+        url,
+        `/referral-details/X123456/action-plan/create/outcome/${slug}`
+      )
+    })
+  }
+  for (const [need, slug] of [
+    ['Employment and education', 'employment-and-education'],
+    ['Finances', 'finances'],
+    ['Drug use', 'drug-use'],
+    ['Alcohol use', 'alcohol-use'],
+    ['Health and wellbeing', 'health-and-wellbeing']
+  ]) {
+    post({ params: { crn: 'X123456' }, body: { _need: need }, session }, {
+      redirect: url => assert.equal(
+        url,
+        `/referral-details/X123456/action-plan/create/activity/${slug}/0`
+      )
+    })
+  }
+})
+
+test('select outcome shows the correct case-specific options for each supported need', () => {
+  const get = handlers.get('/referral-details/:crn/action-plan/create/outcome/:need')
+  const cases = [
+    [
+      'accommodation',
+      'I want to secure and maintain settled and suitable accommodation.',
+      'I want to manage my tenancy and prevent rent arrears or other debts while I am in custody.'
+    ],
+    [
+      'personal-relationships-and-community',
+      'I want to improve my relationships with my family or other people who support me.',
+      'I want to access support to help with my family relationships and circumstances, and to help me prepare for any changes that may affect me when I leave custody.'
+    ]
+  ]
+
+  for (const [need, firstOption, secondOption] of cases) {
+    get({ params: { crn: 'X123456', need } }, {
+      render: (template, data) => {
+        assert.equal(template, 'v6/action-plans/select-outcome')
+        assert.equal(data.actionPlanTitle, 'Select an outcome')
+        const html = templates.render(`${template}.html`, data)
+        assert.match(html, /Which outcome is appropriate for Alex\?/)
+        assert.match(html, /Select one option\./)
+        assert.ok(html.includes(firstOption))
+        assert.ok(html.includes(secondOption))
+        assert.equal(data.outcomeItems.length, 2)
+        assert.ok(html.includes('href="/referral-details/X123456/action-plan/create"'))
+      }
+    })
+  }
+})
+
+test('selecting an outcome continues to Add an activity', () => {
+  const post = postHandlers.get('/referral-details/:crn/action-plan/create/outcome/:need')
+  const getActivity = handlers.get('/referral-details/:crn/action-plan/create/activity/:need/:outcome')
+  for (const need of ['accommodation', 'personal-relationships-and-community']) {
+    let outcomeItems
+    handlers.get('/referral-details/:crn/action-plan/create/outcome/:need')({
+      params: { crn: 'X123456', need }
+    }, {
+      render: (template, data) => { outcomeItems = data.outcomeItems }
+    })
+
+    for (const item of outcomeItems) {
+      post({
+        params: { crn: 'X123456', need },
+        body: { _outcome: item.value }
+      }, {
+        redirect: url => {
+          assert.equal(url, `/referral-details/X123456/action-plan/create/activity/${need}/${item.value}`)
+          getActivity({
+            params: { crn: 'X123456', need, outcome: url.split('/').pop() }
+          }, {
+            render: (template, data) => {
+              assert.equal(template, 'v6/action-plans/add-activity')
+              assert.equal(data.outcome, item.text)
+              assert.ok(templates.render(`${template}.html`, data).includes(item.text))
+            }
+          })
+        }
+      })
+    }
+  }
+
+  let status
+  post({
+    params: { crn: 'X123456', need: 'accommodation' },
+    body: {}
+  }, {
+    status: value => {
+      status = value
+      return {
+        render: (template, data) => {
+          assert.equal(template, 'v6/action-plans/select-outcome')
+          assert.equal(data.error, 'Select an outcome')
+          assert.match(templates.render(`${template}.html`, data), /There is a problem/)
+        }
+      }
+    }
+  })
+  assert.equal(status, 400)
+})
+
+test('Add an activity shows the selected need and predefined or chosen outcome', () => {
+  const get = handlers.get('/referral-details/:crn/action-plan/create/activity/:need/:outcome')
+  const cases = [
+    ['accommodation', '0', 'Accommodation', 'I want to secure and maintain settled and suitable accommodation.'],
+    ['accommodation', '1', 'Accommodation', 'I want to manage my tenancy and prevent rent arrears or other debts while I am in custody.'],
+    ['employment-and-education', '0', 'Employment and education', 'I want to find and keep suitable employment, or take steps towards employment through education, training, or other opportunities.'],
+    ['finances', '0', 'Finances', 'I want to improve my financial situation by reducing debt, managing my money better and accessing the benefits I am entitled to.'],
+    ['drug-use', '0', 'Drug use', 'I want to make progress in my recovery from drug or alcohol dependency or gambling.'],
+    ['alcohol-use', '0', 'Alcohol use', 'I want to make progress in my recovery from drug or alcohol dependency or gambling.'],
+    ['health-and-wellbeing', '0', 'Health and wellbeing', 'I want to find positive ways to spend my time and to build supportive social networks.'],
+    ['personal-relationships-and-community', '0', 'Personal relationships and community', 'I want to improve my relationships with my family or other people who support me.'],
+    ['personal-relationships-and-community', '1', 'Personal relationships and community', 'I want to access support to help with my family relationships and circumstances, and to help me prepare for any changes that may affect me when I leave custody.']
+  ]
+
+  for (const [need, outcomeIndex, areaOfNeed, outcome] of cases) {
+    get({ params: { crn: 'X123456', need, outcome: outcomeIndex } }, {
+      render: (template, data) => {
+        assert.equal(template, 'v6/action-plans/add-activity')
+        assert.equal(data.actionPlanTitle, 'Add an activity')
+        assert.equal(data.areaOfNeed, areaOfNeed)
+        assert.equal(data.outcome, outcome)
+        const html = templates.render(`${template}.html`, data)
+        assert.match(html, /Add an activity/)
+        assert.ok(html.includes(`<strong>Area of need:</strong> ${areaOfNeed}`))
+        assert.ok(html.includes(`<strong>Outcome:</strong> ${outcome}`))
+        assert.match(html, /Who will deliver the activity\?/)
+        assert.match(html, /For example, the name of the organisation or person running the activity\./)
+        assert.match(html, /What does the activity involve\?/)
+        assert.match(html, /class="govuk-input" id="activity-deliverer"/)
+        assert.match(html, /class="govuk-textarea" id="activity-description"/)
+        assert.match(html, /Save and continue/)
+      }
+    })
+  }
+})
+
+test('saving an activity plays back session data and restores it for changes', () => {
+  const base = '/referral-details/:crn/action-plan/create/activity/:need/:outcome'
+  const params = { crn: 'X123456', need: 'accommodation', outcome: '1' }
+  const session = {}
+  const activityUrl = '/referral-details/X123456/action-plan/create/activity/accommodation/1'
+  handlers.get(`${base}/review`)({ params, session }, {
+    redirect: url => assert.equal(url, activityUrl)
+  })
+
+  postHandlers.get(base)({
+    params,
+    session,
+    body: {
+      _activityDeliverer: '  Probation practitioner  ',
+      _activityDescription: 'Set up appointments with housing agencies <script>alert(1)</script>'
+    }
+  }, { redirect: url => assert.equal(url, `${activityUrl}/review`) })
+
+  handlers.get(`${base}/review`)({ params, session }, {
+    render: (template, data) => {
+      assert.equal(template, 'v6/action-plans/activities')
+      assert.equal(data.backUrl, `${activityUrl}?edit=0`)
+      const html = templates.render(`${template}.html`, data)
+      assert.match(html, /class="govuk-grid-column-full"/)
+      assert.match(html, /Probation practitioner/)
+      assert.match(html, /Set up appointments with housing agencies &lt;script&gt;/)
+      assert.doesNotMatch(html, /<script>/)
+      assert.match(html, /Who will deliver this/)
+      assert.match(html, /Activity details/)
+      assert.match(html, /Do you want to add another activity\?/)
+      assert.doesNotMatch(html, /govuk-radios--small/)
+      assert.ok(html.includes(`href="${activityUrl}?edit=0"`))
+      assert.ok(html.includes(`action="${activityUrl}/remove"`))
+    }
+  })
+  handlers.get(base)({ params, session, query: { edit: '0' } }, {
+    render: (template, data) => {
+      const html = templates.render(`${template}.html`, data)
+      assert.match(html, /value="Probation practitioner"/)
+      assert.match(html, /Set up appointments with housing agencies &lt;script&gt;/)
+    }
+  })
+  handlers.get(`${base}/review`)({ params: { ...params, crn: 'C123456' }, session }, {
+    redirect: url => assert.equal(url, activityUrl.replace('X123456', 'C123456'))
+  })
+  postHandlers.get(`${base}/remove`)({ params, session, body: { _activityIndex: '0' } }, {
+    redirect: url => assert.equal(url, `${activityUrl}/remove/0`)
+  })
+  postHandlers.get(`${base}/remove/:index`)({
+    params: { ...params, index: '0' }, session, body: { _removeActivity: 'yes' }
+  }, {
+    redirect: url => assert.equal(url, '/referral-details/X123456/action-plan')
+  })
+  handlers.get(`${base}/review`)({ params, session }, {
+    redirect: url => assert.equal(url, activityUrl)
+  })
+})
+
+test('adding another activity loops to a blank form and keeps all activities in the list', () => {
+  const base = '/referral-details/:crn/action-plan/create/activity/:need/:outcome'
+  const activityUrl = '/referral-details/X123456/action-plan/create/activity/finances/0'
+  const params = { crn: 'X123456', need: 'finances', outcome: '0' }
+  const session = {}
+  const post = postHandlers.get(base)
+  const review = handlers.get(`${base}/review`)
+  const expectedActivities = []
+
+  for (let index = 0; index < 3; index++) {
+    const activity = { deliverer: `Provider ${index}`, description: `Activity ${index}` }
+    expectedActivities.push(activity)
+    post({
+      params, session,
+      body: { _activityDeliverer: activity.deliverer, _activityDescription: activity.description }
+    }, { redirect: url => assert.equal(url, `${activityUrl}/review`) })
+
+    review({ params, session }, {
+      render: (template, data) => {
+        assert.deepEqual(data.activities, expectedActivities)
+        const html = templates.render(`${template}.html`, data)
+        for (const saved of expectedActivities) assert.ok(html.includes(saved.description))
+      }
+    })
+    postHandlers.get(`${base}/review`)({
+      params, session, body: { _anotherActivity: 'yes' }
+    }, { redirect: url => assert.equal(url, activityUrl) })
+    handlers.get(base)({ params, session }, {
+      render: (template, data) => {
+        assert.equal(data.activity, undefined)
+        assert.equal(data.backUrl, `${activityUrl}/review`)
+      }
+    })
+  }
+
+  for (const [index, activity] of expectedActivities.entries()) {
+    review({ params, session }, {
+      render: (template, data) => {
+        const html = templates.render(`${template}.html`, data)
+        assert.ok(html.includes(`href="${activityUrl}?edit=${index}"`))
+      }
+    })
+    handlers.get(base)({ params, session, query: { edit: String(index) } }, {
+      render: (template, data) => {
+        assert.equal(template, 'v6/action-plans/add-activity')
+        assert.deepEqual(data.activity, activity)
+        const html = templates.render(`${template}.html`, data)
+        assert.ok(html.includes(`value="${activity.deliverer}"`))
+        assert.ok(html.includes(activity.description))
+      }
+    })
+  }
+
+  post({
+    params, session, query: { edit: '1' },
+    body: { _activityDeliverer: 'New provider', _activityDescription: 'Updated activity' }
+  }, { redirect: () => {} })
+  expectedActivities[1] = { deliverer: 'New provider', description: 'Updated activity' }
+  review({ params, session }, {
+    render: (template, data) => assert.deepEqual(data.activities, expectedActivities)
+  })
+  postHandlers.get(`${base}/remove`)({
+    params, session, body: { _activityIndex: '0' }
+  }, { redirect: url => assert.equal(url, `${activityUrl}/remove/0`) })
+  postHandlers.get(`${base}/remove/:index`)({
+    params: { ...params, index: '0' }, session, body: { _removeActivity: 'yes' }
+  }, { redirect: url => assert.equal(url, `${activityUrl}/review`) })
+  expectedActivities.shift()
+  review({ params, session }, {
+    render: (template, data) => assert.deepEqual(data.activities, expectedActivities)
+  })
+  postHandlers.get(`${base}/review`)({
+    params, session, body: { _anotherActivity: 'no' }
+  }, {
+    render: (template, data) => {
+      assert.deepEqual(data.activities, expectedActivities)
+      assert.equal(data.anotherActivity, 'no')
+    }
+  })
+})
+
+test('removing from multiple activities requires confirmation and supports cancellation', () => {
+  const base = '/referral-details/:crn/action-plan/create/activity/:need/:outcome'
+  const params = { crn: 'X123456', need: 'finances', outcome: '0' }
+  const url = '/referral-details/X123456/action-plan/create/activity/finances/0'
+  const activities = [
+    { deliverer: 'Provider one', description: 'First activity' },
+    { deliverer: 'Provider two', description: 'Second activity' }
+  ]
+  const session = { data: { v6ActionPlanActivities: { X123456: { 'finances/0': activities } } } }
+  postHandlers.get(`${base}/remove`)({ params, session, body: { _activityIndex: '1' } }, {
+    redirect: target => assert.equal(target, `${url}/remove/1`)
+  })
+  assert.equal(activities.length, 2)
+  const confirmParams = { ...params, index: '1' }
+  handlers.get(`${base}/remove/:index`)({ params: confirmParams, session }, {
+    render: (template, data) => {
+      assert.equal(template, 'v6/action-plans/remove-activity')
+      assert.equal(data.backUrl, `${url}/review`)
+      const html = templates.render(`${template}.html`, data)
+      assert.match(html, /Are you sure you want to remove this activity\?/)
+      assert.doesNotMatch(html, /This is the only activity/)
+      assert.match(html, /name="_removeActivity"/)
+      assert.match(html, /Save and continue/)
+    }
+  })
+  postHandlers.get(`${base}/remove/:index`)({
+    params: confirmParams, session, body: { _removeActivity: 'no' }
+  }, { redirect: target => assert.equal(target, `${url}/review`) })
+  assert.equal(activities.length, 2)
+  postHandlers.get(`${base}/remove/:index`)({
+    params: confirmParams, session, body: {}
+  }, {
+    status: code => {
+      assert.equal(code, 400)
+      return {
+        render: (template, data) => {
+          assert.equal(template, 'v6/action-plans/remove-activity')
+          assert.match(templates.render(`${template}.html`, data), /There is a problem/)
+        }
+      }
+    }
+  })
+  assert.equal(activities.length, 2)
+  postHandlers.get(`${base}/remove/:index`)({
+    params: confirmParams, session, body: { _removeActivity: 'yes' }
+  }, { redirect: target => assert.equal(target, `${url}/review`) })
+  assert.deepEqual(activities, [{ deliverer: 'Provider one', description: 'First activity' }])
+  handlers.get(`${base}/review`)({ params, session }, {
+    render: (template, data) => {
+      assert.equal(data.activityRemoved, true)
+      const html = templates.render(`${template}.html`, data)
+      assert.match(html, /moj-alert--success/)
+      assert.match(html, /data-dismissible="true"/)
+      assert.match(html, /moj-alert__dismiss/)
+      assert.match(html, /You removed an activity from Alex’s plan\./)
+      assert.ok(html.indexOf('<h1') < html.indexOf('moj-alert--success'))
+      assert.ok(html.indexOf('moj-alert--success') < html.indexOf('govuk-inset-text'))
+    }
+  })
+  handlers.get(`${base}/review`)({ params, session }, {
+    render: (template, data) => assert.equal(data.activityRemoved, false)
+  })
+})
+
+test('last activity warns before removal and returns to the action-plan tab on confirmation', () => {
+  const base = '/referral-details/:crn/action-plan/create/activity/:need/:outcome'
+  const params = { crn: 'X123456', need: 'finances', outcome: '0', index: '0' }
+  const activities = [{ deliverer: 'Provider', description: 'Activity' }]
+  const session = { data: {
+    v6ActionPlanActivities: { X123456: { 'finances/0': activities } },
+    v6ActionPlanNeeds: { X123456: 'Finances', C123456: 'Accommodation' }
+  } }
+  const warning = 'This is the only activity in the action plan. If you remove it, you will need to start the action plan again.'
+  handlers.get(`${base}/remove/:index`)({ params, session }, {
+    render: (template, data) => {
+      assert.equal(data.lastActivity, true)
+      assert.ok(templates.render(`${template}.html`, data).includes(warning))
+    }
+  })
+  postHandlers.get(`${base}/remove/:index`)({ params, session, body: {} }, {
+    status: code => {
+      assert.equal(code, 400)
+      return { render: (template, data) => {
+        assert.ok(templates.render(`${template}.html`, data).includes(warning))
+      } }
+    }
+  })
+  postHandlers.get(`${base}/remove/:index`)({ params, session, body: { _removeActivity: 'no' } }, {
+    redirect: url => assert.match(url, /\/review$/)
+  })
+  assert.equal(activities.length, 1)
+  assert.equal(session.data.v6ActionPlanNeeds.X123456, 'Finances')
+  postHandlers.get(`${base}/remove/:index`)({ params, session, body: { _removeActivity: 'yes' } }, {
+    redirect: url => assert.equal(url, '/referral-details/X123456/action-plan')
+  })
+  assert.equal(activities.length, 0)
+  assert.equal(session.data.v6ActionPlanNeeds.X123456, undefined)
+  assert.equal(session.data.v6ActionPlanNeeds.C123456, 'Accommodation')
+  handlers.get('/referral-details/:crn/:section')({
+    params: { crn: 'X123456', section: 'action-plan' }, session
+  }, {
+    render: (template, data) => {
+      const html = templates.render(`${template}.html`, data)
+      assert.match(html, /moj-alert--success/)
+      assert.match(html, /You removed an activity from Alex’s plan\./)
+      assert.match(html, /Create an action plan/)
+    }
+  })
+  assert.equal(session.data.v6ActivityRemovalNotice, undefined)
+})
+
+test('activity actions reject invalid row indexes and missing another-activity choices', () => {
+  const base = '/referral-details/:crn/action-plan/create/activity/:need/:outcome'
+  const params = { crn: 'X123456', need: 'finances', outcome: '0' }
+  const activities = [{ deliverer: 'Provider', description: 'Activity' }]
+  const session = { data: { v6ActionPlanActivities: { X123456: { 'finances/0': activities } } } }
+  for (const edit of ['-1', '1', 'abc']) {
+    handlers.get(base)({ params, session, query: { edit } }, {
+      status: code => {
+        assert.equal(code, 404)
+        return { send: text => assert.equal(text, 'Activity not found') }
+      }
+    })
+  }
+  postHandlers.get(`${base}/review`)({ params, session, body: {} }, {
+    status: code => {
+      assert.equal(code, 400)
+      return {
+        render: (template, data) => {
+          assert.equal(data.error, 'Select whether you want to add another activity')
+          assert.match(templates.render(`${template}.html`, data), /There is a problem/)
+        }
+      }
+    }
+  })
+  assert.equal(activities.length, 1)
+})
+
+test('area of need validates missing selections', () => {
+  const post = postHandlers.get('/referral-details/:crn/action-plan/create')
+  let status
+  post({ params: { crn: 'X123456' }, body: {}, session: {} }, {
+    status: value => {
+      status = value
+      return {
+        render: (template, data) => {
+          assert.equal(template, 'v6/action-plans/area-of-need')
+          assert.equal(data.error, 'Select a need')
+          assert.match(templates.render(`${template}.html`, data), /There is a problem/)
+        }
+      }
+    }
+  })
+  assert.equal(status, 400)
+})
+
+test('area-of-need selection is stored and restored per case', () => {
+  const get = handlers.get('/referral-details/:crn/action-plan/create')
+  const post = postHandlers.get('/referral-details/:crn/action-plan/create')
+  const session = {}
+
+  post({ params: { crn: 'X123456' }, body: { _need: 'Accommodation' }, session }, {
+    redirect: () => {}
+  })
+  assert.equal(session.data.v6ActionPlanNeeds.X123456, 'Accommodation')
+
+  post({ params: { crn: 'C123456' }, body: { _need: 'Drug use' }, session }, {
+    redirect: () => {}
+  })
+  assert.equal(session.data.v6ActionPlanNeeds.C123456, 'Drug use')
+
+  for (const [crn, need] of [['X123456', 'Accommodation'], ['C123456', 'Drug use']]) {
+    get({ params: { crn }, session }, {
+      render: (template, data) => {
+        assert.equal(data.selectedNeed, need)
+        const html = templates.render(`${template}.html`, data)
+        const selectedRadio = html.match(new RegExp(`<input[^>]*value="${need}"[^>]*>`))
+        assert.ok(selectedRadio?.[0].includes('checked'))
+      }
+    })
   }
 })
 

@@ -5,6 +5,42 @@
 
 // Add extra styles here
 
+.v6-activities-table .govuk-table__header:nth-child(1) {
+    width: 22%;
+}
+
+.v6-activities-table .govuk-table__header:nth-child(2) {
+    width: 64%;
+}
+
+.v6-activities-table .govuk-table__header:nth-child(2),
+.v6-activities-table .govuk-table__cell:nth-child(2) {
+    padding-right: 30px;
+}
+
+.v6-activities-table .govuk-table__header,
+.v6-activities-table .govuk-table__cell {
+    text-align: left;
+    vertical-align: top;
+}
+
+.v6-activity-actions {
+    white-space: nowrap;
+}
+
+.v6-activity-actions form {
+    display: inline;
+    margin-left: 15px;
+}
+
+.v6-activity-remove {
+    border: 0;
+    padding: 0;
+    background: transparent;
+    font: inherit;
+    cursor: pointer;
+}
+
 .v6-session-period {
     min-width: 0;
     width: 4.5em;
@@ -244,12 +280,6 @@ th.moj-fixed-width-40 {
 
 .rosh-widget__table tbody th {
     font-weight: 400;
-}
-
-.moj-header {
-    background-color: #0b0c0c;
-    border-bottom: 10px solid #1d70b8;
-    padding-top: 15px;
 }
 
 .govuk-width-container, .moj-primary-navigation__container, .moj-header__container, .key-details-bar .key-details-bar__key-details {

@@ -1,0 +1,34 @@
+{% extends "v6/includes/action-plan-layout.html" %}
+
+{% block actionPlanContent %}
+{% from "govuk/components/input/macro.njk" import govukInput %}
+{% from "govuk/components/textarea/macro.njk" import govukTextarea %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/inset-text/macro.njk" import govukInsetText %}
+
+<h1 class="govuk-heading-l">Add an activity</h1>
+
+{{ govukInsetText({
+  html: "<p><strong>Area of need:</strong> " + areaOfNeed + "</p><p><strong>Outcome:</strong> " + outcome + "</p>"
+}) }}
+
+<form method="post">
+  {{ govukInput({
+    id: "activity-deliverer",
+    name: "_activityDeliverer",
+    value: activity.deliverer,
+    label: { text: "Who will deliver the activity?", classes: "govuk-label--m" },
+    hint: { text: "For example, the name of the organisation or person running the activity." }
+  }) }}
+
+  {{ govukTextarea({
+    id: "activity-description",
+    name: "_activityDescription",
+    value: activity.description,
+    label: { text: "What does the activity involve?", classes: "govuk-label--m" },
+    rows: 4
+  }) }}
+
+  {{ govukButton({ text: "Save and continue" }) }}
+</form>
+{% endblock %}

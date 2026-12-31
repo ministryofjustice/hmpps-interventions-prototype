@@ -1,0 +1,80 @@
+{% extends "v6/includes/action-plan-layout.html" %}
+
+{% block actionPlanColumnClass %}govuk-grid-column-full{% endblock %}
+
+{% block actionPlanContent %}
+{% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
+{% from "govuk/components/radios/macro.njk" import govukRadios %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "moj/components/alert/macro.njk" import mojAlert %}
+
+<h1 class="govuk-heading-l">Activities</h1>
+
+{% if activityRemoved %}
+  {{ mojAlert({
+    variant: "success",
+    role: "alert",
+    title: "You removed an activity from " + firstName + "’s plan.",
+    dismissible: true
+  }) }}
+{% endif %}
+
+{% if error %}
+  {{ govukErrorSummary({
+    titleText: "There is a problem",
+    errorList: [{ text: error, href: "#another-activity" }]
+  }) }}
+{% endif %}
+{% if message %}<p class="govuk-body" role="status">{{ message }}</p>{% endif %}
+
+<div class="govuk-inset-text">
+  <p class="govuk-body">Area of need: <strong>{{ areaOfNeed }}</strong></p>
+  <p class="govuk-body">Outcome: <strong>{{ outcome }}</strong></p>
+</div>
+
+<table class="govuk-table v6-activities-table">
+  <caption class="govuk-table__caption govuk-visually-hidden">Added activities</caption>
+  <thead class="govuk-table__head">
+    <tr class="govuk-table__row">
+      <th scope="col" class="govuk-table__header">Who will deliver this</th>
+      <th scope="col" class="govuk-table__header">Activity details</th>
+      <th scope="col" class="govuk-table__header">Action</th>
+    </tr>
+  </thead>
+  <tbody class="govuk-table__body">
+    {% for activity in activities %}
+    <tr class="govuk-table__row">
+      <td class="govuk-table__cell">{{ activity.deliverer }}</td>
+      <td class="govuk-table__cell">{{ activity.description }}</td>
+      <td class="govuk-table__cell v6-activity-actions">
+        <a class="govuk-link" href="{{ activityUrl }}?edit={{ loop.index0 }}">Change<span class="govuk-visually-hidden"> activity {{ loop.index }}</span></a>
+        <form method="post" action="{{ activityUrl }}/remove">
+          <input type="hidden" name="_activityIndex" value="{{ loop.index0 }}">
+          <button class="govuk-link v6-activity-remove" type="submit">Remove<span class="govuk-visually-hidden"> activity {{ loop.index }}</span></button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<form method="post">
+  {{ govukRadios({
+    idPrefix: "another-activity",
+    name: "_anotherActivity",
+    value: anotherActivity,
+    errorMessage: { text: error } if error else null,
+    fieldset: {
+      legend: {
+        text: "Do you want to add another activity?",
+        classes: "govuk-fieldset__legend--m"
+      }
+    },
+    items: [
+      { value: "yes", text: "Yes" },
+      { value: "no", text: "No" }
+    ]
+  }) }}
+  {{ govukButton({ text: "Save and continue" }) }}
+</form>
+{% endblock %}

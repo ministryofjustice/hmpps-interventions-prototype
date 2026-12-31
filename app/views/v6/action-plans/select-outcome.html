@@ -1,0 +1,33 @@
+{% extends "v6/includes/action-plan-layout.html" %}
+
+{% block actionPlanContent %}
+{% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
+{% from "govuk/components/radios/macro.njk" import govukRadios %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+
+{% if error %}
+  {{ govukErrorSummary({
+    titleText: "There is a problem",
+    errorList: [{ text: error, href: "#outcome" }]
+  }) }}
+{% endif %}
+
+<form method="post">
+  {{ govukRadios({
+    idPrefix: "outcome",
+    name: "_outcome",
+    value: selectedOutcome,
+    fieldset: {
+      legend: {
+        text: outcomeQuestion,
+        isPageHeading: true,
+        classes: "govuk-fieldset__legend--l"
+      }
+    },
+    hint: { text: "Select one option." },
+    errorMessage: { text: error } if error else null,
+    items: outcomeItems
+  }) }}
+  {{ govukButton({ text: "Continue" }) }}
+</form>
+{% endblock %}

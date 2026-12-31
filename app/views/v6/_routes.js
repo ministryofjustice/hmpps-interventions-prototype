@@ -76,6 +76,52 @@ const appointmentTypes = [
   'Pre-release session'
 ]
 const appointmentTypeItems = appointmentTypes.map(type => ({ value: type, text: type }))
+const actionPlanOutcomeSteps = {
+  accommodation: {
+    need: 'Accommodation',
+    options: [
+      'I want to secure and maintain settled and suitable accommodation.',
+      'I want to manage my tenancy and prevent rent arrears or other debts while I am in custody.'
+    ]
+  },
+  'employment-and-education': {
+    need: 'Employment and education',
+    options: [
+      'I want to find and keep suitable employment, or take steps towards employment through education, training, or other opportunities.'
+    ]
+  },
+  finances: {
+    need: 'Finances',
+    options: [
+      'I want to improve my financial situation by reducing debt, managing my money better and accessing the benefits I am entitled to.'
+    ]
+  },
+  'drug-use': {
+    need: 'Drug use',
+    options: [
+      'I want to make progress in my recovery from drug or alcohol dependency or gambling.'
+    ]
+  },
+  'alcohol-use': {
+    need: 'Alcohol use',
+    options: [
+      'I want to make progress in my recovery from drug or alcohol dependency or gambling.'
+    ]
+  },
+  'health-and-wellbeing': {
+    need: 'Health and wellbeing',
+    options: [
+      'I want to find positive ways to spend my time and to build supportive social networks.'
+    ]
+  },
+  'personal-relationships-and-community': {
+    need: 'Personal relationships and community',
+    options: [
+      'I want to improve my relationships with my family or other people who support me.',
+      'I want to access support to help with my family relationships and circumstances, and to help me prepare for any changes that may affect me when I leave custody.'
+    ]
+  }
+}
 const probationOffices = [
   'Bedford: Bedford Probation Office',
   'Cambridgeshire: Cambridge Probation Office',
@@ -127,6 +173,11 @@ function bookingData(session) {
   // Do not restore legacy answers after the Prototype Kit has cleared session data.
   delete session.v6AppointmentTypes
   delete session.v6AppointmentDetails
+  if (!session.data) session.data = {}
+  return session.data
+}
+
+function actionPlanData(session) {
   if (!session.data) session.data = {}
   return session.data
 }
@@ -183,9 +234,14 @@ module.exports = function (router) {
     if (!currentTab) return response.status(404).send('Page not found')
 
     const { caseDetails } = profile
+    const actionPlanUrl = `/referral-details/${encodeURIComponent(caseDetails.crn)}/action-plan`
+    const data = request.session?.data
+    const activityRemoved = currentTab.slug === 'action-plan' && data?.v6ActivityRemovalNotice === actionPlanUrl
+    if (activityRemoved) delete data.v6ActivityRemovalNotice
     response.render(`v6/cases/${currentTab.template}`, {
       ...profile,
       currentTab,
+      activityRemoved,
       navigationItems: profileTabs.map(tab => ({
         text: tab.label,
         href: `/referral-details/${encodeURIComponent(caseDetails.crn)}${tab.slug ? `/${tab.slug}` : ''}`,
@@ -197,6 +253,262 @@ module.exports = function (router) {
 
   router.get('/referral-details/:crn', renderProfile)
   router.get('/referral-details/:crn/:section', renderProfile)
+
+  router.get('/referral-details/:crn/action-plan/create', (request, response) => {
+    const profile = getCaseProfile(request.params.crn)
+    if (!profile) return response.status(404).send('Case not found')
+    const data = actionPlanData(request.session)
+    response.render('v6/action-plans/area-of-need', {
+      ...profile,
+      selectedNeed: data.v6ActionPlanNeeds?.[profile.caseDetails.crn],
+      backUrl: `/referral-details/${encodeURIComponent(profile.caseDetails.crn)}/action-plan`
+    })
+  })
+
+  router.post('/referral-details/:crn/action-plan/create', (request, response) => {
+    const profile = getCaseProfile(request.params.crn)
+    if (!profile) return response.status(404).send('Case not found')
+    const data = actionPlanData(request.session)
+    const selectedNeed = request.body._need
+    const outcomeStep = Object.entries(actionPlanOutcomeSteps)
+      .find(([, step]) => step.need === selectedNeed)
+    const baseUrl = `/referral-details/${encodeURIComponent(profile.caseDetails.crn)}/action-plan/create`
+
+    if (!outcomeStep) {
+      return response.status(400).render('v6/action-plans/area-of-need', {
+        ...profile,
+        backUrl: `/referral-details/${encodeURIComponent(profile.caseDetails.crn)}/action-plan`,
+        error: 'Select a need'
+      })
+    }
+
+    const [needSlug, step] = outcomeStep
+    if (!data.v6ActionPlanNeeds) data.v6ActionPlanNeeds = {}
+    data.v6ActionPlanNeeds[profile.caseDetails.crn] = selectedNeed
+    if (step.options.length > 1) return response.redirect(`${baseUrl}/outcome/${needSlug}`)
+    return response.redirect(`${baseUrl}/activity/${needSlug}/0`)
+  })
+
+  function renderActionPlanOutcome(response, profile, needSlug, error, selectedOutcome) {
+    const outcomeStep = actionPlanOutcomeSteps[needSlug]
+    response.render('v6/action-plans/select-outcome', {
+      ...profile,
+      actionPlanTitle: 'Select an outcome',
+      outcomeQuestion: `Which outcome is appropriate for ${profile.firstName}?`,
+      outcomeItems: outcomeStep.options.map((text, index) => ({
+        value: String(index),
+        text
+      })),
+      error,
+      selectedOutcome,
+      backUrl: `/referral-details/${encodeURIComponent(profile.caseDetails.crn)}/action-plan/create`
+    })
+  }
+
+  router.get('/referral-details/:crn/action-plan/create/outcome/:need', (request, response) => {
+    const profile = getCaseProfile(request.params.crn)
+    if (!profile) return response.status(404).send('Case not found')
+    const outcomeStep = actionPlanOutcomeSteps[request.params.need]
+    if (!outcomeStep) return response.status(404).send('Page not found')
+
+    renderActionPlanOutcome(response, profile, request.params.need)
+  })
+
+  router.post('/referral-details/:crn/action-plan/create/outcome/:need', (request, response) => {
+    const profile = getCaseProfile(request.params.crn)
+    if (!profile) return response.status(404).send('Case not found')
+    const outcomeStep = actionPlanOutcomeSteps[request.params.need]
+    if (!outcomeStep) return response.status(404).send('Page not found')
+
+    const selectedOutcome = request.body._outcome
+    const outcomeIndex = outcomeStep.options.findIndex((_, index) => String(index) === selectedOutcome)
+    if (outcomeIndex === -1) {
+      return response.status(400).render('v6/action-plans/select-outcome', {
+        ...profile,
+        actionPlanTitle: 'Select an outcome',
+        outcomeQuestion: `Which outcome is appropriate for ${profile.firstName}?`,
+        outcomeItems: outcomeStep.options.map((text, index) => ({
+          value: String(index),
+          text
+        })),
+        error: 'Select an outcome',
+        selectedOutcome,
+        backUrl: `/referral-details/${encodeURIComponent(profile.caseDetails.crn)}/action-plan/create`
+      })
+    }
+
+    response.redirect(
+      `/referral-details/${encodeURIComponent(profile.caseDetails.crn)}/action-plan/create/activity/${request.params.need}/${outcomeIndex}`
+    )
+  })
+
+  function withActivityContext(request, response, callback) {
+    const profile = getCaseProfile(request.params.crn)
+    if (!profile) return response.status(404).send('Case not found')
+    const outcomeStep = actionPlanOutcomeSteps[request.params.need]
+    if (!outcomeStep) return response.status(404).send('Page not found')
+
+    const outcomeIndex = Number(request.params.outcome)
+    if (!Number.isInteger(outcomeIndex) || outcomeIndex < 0 || outcomeIndex >= outcomeStep.options.length) {
+      return response.status(404).send('Page not found')
+    }
+    const baseUrl = `/referral-details/${encodeURIComponent(profile.caseDetails.crn)}/action-plan/create`
+    const activityUrl = `${baseUrl}/activity/${request.params.need}/${outcomeIndex}`
+    callback({
+      ...profile,
+      areaOfNeed: outcomeStep.need,
+      outcome: outcomeStep.options[outcomeIndex],
+      activityUrl,
+      storageKey: `${request.params.need}/${outcomeIndex}`,
+      backUrl: outcomeStep.options.length > 1
+        ? `${baseUrl}/outcome/${request.params.need}`
+        : baseUrl
+    })
+  }
+
+  function activityList(session, context) {
+    const saved = session?.data?.v6ActionPlanActivities?.[context.caseDetails.crn]?.[context.storageKey]
+    // Keep activities entered before the prototype supported multiple rows.
+    return Array.isArray(saved) ? saved : saved ? [saved] : []
+  }
+
+  function validActivityIndex(value, activities) {
+    return typeof value === 'string' && /^(0|[1-9]\d*)$/.test(value) &&
+      Number(value) < activities.length
+  }
+
+  function renderActivities(response, context, activities, extra = {}) {
+    response.render('v6/action-plans/activities', {
+      ...context,
+      actionPlanTitle: 'Activities',
+      backUrl: `${context.activityUrl}?edit=${activities.length - 1}`,
+      activities,
+      ...extra
+    })
+  }
+
+  router.get('/referral-details/:crn/action-plan/create/activity/:need/:outcome', (request, response) => {
+    withActivityContext(request, response, context => {
+      const activities = activityList(request.session, context)
+      const edit = request.query?.edit
+      if (edit !== undefined && !validActivityIndex(edit, activities)) {
+        return response.status(404).send('Activity not found')
+      }
+      response.render('v6/action-plans/add-activity', {
+        ...context,
+        actionPlanTitle: 'Add an activity',
+        activity: edit === undefined ? undefined : activities[Number(edit)],
+        backUrl: activities.length ? `${context.activityUrl}/review` : context.backUrl
+      })
+    })
+  })
+
+  router.post('/referral-details/:crn/action-plan/create/activity/:need/:outcome', (request, response) => {
+    withActivityContext(request, response, context => {
+      const data = actionPlanData(request.session)
+      const activities = activityList(request.session, context)
+      const edit = request.query?.edit
+      if (edit !== undefined && !validActivityIndex(edit, activities)) {
+        return response.status(404).send('Activity not found')
+      }
+      const activity = {
+        deliverer: typeof request.body._activityDeliverer === 'string' ? request.body._activityDeliverer.trim() : '',
+        description: typeof request.body._activityDescription === 'string' ? request.body._activityDescription.trim() : ''
+      }
+      if (edit === undefined) activities.push(activity)
+      else activities[Number(edit)] = activity
+      if (!data.v6ActionPlanActivities) data.v6ActionPlanActivities = {}
+      const crn = context.caseDetails.crn
+      if (!data.v6ActionPlanActivities[crn]) data.v6ActionPlanActivities[crn] = {}
+      data.v6ActionPlanActivities[crn][context.storageKey] = activities
+      response.redirect(`${context.activityUrl}/review`)
+    })
+  })
+
+  router.get('/referral-details/:crn/action-plan/create/activity/:need/:outcome/review', (request, response) => {
+    withActivityContext(request, response, context => {
+      const activities = activityList(request.session, context)
+      if (!activities.length) return response.redirect(context.activityUrl)
+      const data = request.session?.data
+      const activityRemoved = data?.v6ActivityRemovalNotice === context.activityUrl
+      if (activityRemoved) delete data.v6ActivityRemovalNotice
+      renderActivities(response, context, activities, { activityRemoved })
+    })
+  })
+
+  router.post('/referral-details/:crn/action-plan/create/activity/:need/:outcome/review', (request, response) => {
+    withActivityContext(request, response, context => {
+      const activities = activityList(request.session, context)
+      if (!activities.length) return response.redirect(context.activityUrl)
+      const anotherActivity = request.body._anotherActivity
+      if (anotherActivity === 'yes') return response.redirect(context.activityUrl)
+      if (anotherActivity === 'no') {
+        return renderActivities(response, context, activities, {
+          anotherActivity,
+          message: 'Your activities are saved. The next step has not been added to this prototype yet.'
+        })
+      }
+      renderActivities(response.status(400), context, activities, {
+        error: 'Select whether you want to add another activity'
+      })
+    })
+  })
+
+  router.post('/referral-details/:crn/action-plan/create/activity/:need/:outcome/remove', (request, response) => {
+    withActivityContext(request, response, context => {
+      const activities = activityList(request.session, context)
+      if (!validActivityIndex(request.body._activityIndex, activities)) {
+        return response.status(404).send('Activity not found')
+      }
+      response.redirect(`${context.activityUrl}/remove/${request.body._activityIndex}`)
+    })
+  })
+
+  router.get('/referral-details/:crn/action-plan/create/activity/:need/:outcome/remove/:index', (request, response) => {
+    withActivityContext(request, response, context => {
+      const activities = activityList(request.session, context)
+      if (!validActivityIndex(request.params.index, activities)) {
+        return response.status(404).send('Activity not found')
+      }
+      response.render('v6/action-plans/remove-activity', {
+        ...context,
+        actionPlanTitle: 'Remove activity',
+        lastActivity: activities.length === 1,
+        backUrl: `${context.activityUrl}/review`
+      })
+    })
+  })
+
+  router.post('/referral-details/:crn/action-plan/create/activity/:need/:outcome/remove/:index', (request, response) => {
+    withActivityContext(request, response, context => {
+      const activities = activityList(request.session, context)
+      if (!validActivityIndex(request.params.index, activities)) {
+        return response.status(404).send('Activity not found')
+      }
+      const confirmation = request.body._removeActivity
+      if (confirmation === 'no') return response.redirect(`${context.activityUrl}/review`)
+      if (confirmation !== 'yes') {
+        return response.status(400).render('v6/action-plans/remove-activity', {
+          ...context,
+          actionPlanTitle: 'Remove activity',
+          lastActivity: activities.length === 1,
+          backUrl: `${context.activityUrl}/review`,
+          error: 'Select whether you want to remove this activity'
+        })
+      }
+      activities.splice(Number(request.params.index), 1)
+      const data = actionPlanData(request.session)
+      data.v6ActionPlanActivities[context.caseDetails.crn][context.storageKey] = activities
+      if (!activities.length) {
+        if (data.v6ActionPlanNeeds) delete data.v6ActionPlanNeeds[context.caseDetails.crn]
+        const actionPlanUrl = `/referral-details/${encodeURIComponent(context.caseDetails.crn)}/action-plan`
+        data.v6ActivityRemovalNotice = actionPlanUrl
+        return response.redirect(actionPlanUrl)
+      }
+      data.v6ActivityRemovalNotice = context.activityUrl
+      response.redirect(`${context.activityUrl}/review`)
+    })
+  })
 
   router.get('/referral-details/:crn/appointments/book', (request, response) => {
     const profile = getCaseProfile(request.params.crn)
