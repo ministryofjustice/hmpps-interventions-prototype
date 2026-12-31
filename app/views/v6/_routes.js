@@ -182,6 +182,13 @@ function actionPlanData(session) {
   return session.data
 }
 
+function updateActionPlanTimestamp(data, context) {
+  if (data.v6ActionPlanOutcomes?.[context.caseDetails.crn]?.includes(context.storageKey)) {
+    if (!data.v6ActionPlanUpdatedAt) data.v6ActionPlanUpdatedAt = {}
+    data.v6ActionPlanUpdatedAt[context.caseDetails.crn] = new Date().toISOString()
+  }
+}
+
 function getCaseProfile(crn) {
   const caseDetails = [...openCases, ...closedCases].find(item => item.crn === crn)
   if (!caseDetails) return null
@@ -238,10 +245,34 @@ module.exports = function (router) {
     const data = request.session?.data
     const activityRemoved = currentTab.slug === 'action-plan' && data?.v6ActivityRemovalNotice === actionPlanUrl
     if (activityRemoved) delete data.v6ActivityRemovalNotice
+    const outcomeAdded = currentTab.slug === 'action-plan' && data?.v6OutcomeAddedNotice === actionPlanUrl
+    if (outcomeAdded) delete data.v6OutcomeAddedNotice
+    const actionPlanOutcomes = (data?.v6ActionPlanOutcomes?.[caseDetails.crn] || []).map(key => {
+      const [need, outcome] = key.split('/')
+      const step = actionPlanOutcomeSteps[need]
+      const activities = activityList(request.session, { caseDetails, storageKey: key })
+      return {
+        need: step.need,
+        outcome: step.options[Number(outcome)],
+        activities,
+        activityUrl: `${actionPlanUrl}/create/activity/${key}`
+      }
+    }).filter(item => item.activities.length)
+    const updatedAt = data?.v6ActionPlanUpdatedAt?.[caseDetails.crn]
+    const lastUpdated = updatedAt
+      ? `${new Intl.DateTimeFormat('en-GB', {
+        day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/London'
+      }).format(new Date(updatedAt))} at ${new Intl.DateTimeFormat('en-GB', {
+        hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Europe/London'
+      }).format(new Date(updatedAt)).replace(/\s/g, '')}`
+      : undefined
     response.render(`v6/cases/${currentTab.template}`, {
       ...profile,
       currentTab,
       activityRemoved,
+      outcomeAdded,
+      actionPlanOutcomes,
+      lastUpdated,
       navigationItems: profileTabs.map(tab => ({
         text: tab.label,
         href: `/referral-details/${encodeURIComponent(caseDetails.crn)}${tab.slug ? `/${tab.slug}` : ''}`,
@@ -421,6 +452,7 @@ module.exports = function (router) {
       const crn = context.caseDetails.crn
       if (!data.v6ActionPlanActivities[crn]) data.v6ActionPlanActivities[crn] = {}
       data.v6ActionPlanActivities[crn][context.storageKey] = activities
+      updateActionPlanTimestamp(data, context)
       response.redirect(`${context.activityUrl}/review`)
     })
   })
@@ -443,10 +475,17 @@ module.exports = function (router) {
       const anotherActivity = request.body._anotherActivity
       if (anotherActivity === 'yes') return response.redirect(context.activityUrl)
       if (anotherActivity === 'no') {
-        return renderActivities(response, context, activities, {
-          anotherActivity,
-          message: 'Your activities are saved. The next step has not been added to this prototype yet.'
-        })
+        const data = actionPlanData(request.session)
+        const crn = context.caseDetails.crn
+        if (!data.v6ActionPlanOutcomes) data.v6ActionPlanOutcomes = {}
+        if (!data.v6ActionPlanOutcomes[crn]) data.v6ActionPlanOutcomes[crn] = []
+        if (!data.v6ActionPlanOutcomes[crn].includes(context.storageKey)) {
+          data.v6ActionPlanOutcomes[crn].push(context.storageKey)
+        }
+        updateActionPlanTimestamp(data, context)
+        const actionPlanUrl = `/referral-details/${encodeURIComponent(crn)}/action-plan`
+        data.v6OutcomeAddedNotice = actionPlanUrl
+        return response.redirect(actionPlanUrl)
       }
       renderActivities(response.status(400), context, activities, {
         error: 'Select whether you want to add another activity'
@@ -499,7 +538,12 @@ module.exports = function (router) {
       activities.splice(Number(request.params.index), 1)
       const data = actionPlanData(request.session)
       data.v6ActionPlanActivities[context.caseDetails.crn][context.storageKey] = activities
+      updateActionPlanTimestamp(data, context)
       if (!activities.length) {
+        const outcomes = data.v6ActionPlanOutcomes?.[context.caseDetails.crn]
+        if (outcomes) {
+          data.v6ActionPlanOutcomes[context.caseDetails.crn] = outcomes.filter(key => key !== context.storageKey)
+        }
         if (data.v6ActionPlanNeeds) delete data.v6ActionPlanNeeds[context.caseDetails.crn]
         const actionPlanUrl = `/referral-details/${encodeURIComponent(context.caseDetails.crn)}/action-plan`
         data.v6ActivityRemovalNotice = actionPlanUrl

@@ -5,6 +5,26 @@
 
 // Add extra styles here
 
+.v6-action-plan-heading {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 15px;
+}
+
+.v6-plan-activities-table .govuk-table__header:first-child {
+    width: 24%;
+}
+
+.v6-plan-activities-table .govuk-table__cell {
+    vertical-align: top;
+}
+
+.v6-plan-activities-table {
+    margin-bottom: 0;
+}
+
 .v6-activities-table .govuk-table__header:nth-child(1) {
     width: 22%;
 }
@@ -39,6 +59,16 @@
     background: transparent;
     font: inherit;
     cursor: pointer;
+    color: #1d70b8;
+}
+
+.v6-activity-remove:hover {
+    color: #003078;
+}
+
+.v6-activity-remove:focus,
+.v6-activity-remove:active {
+    color: #0b0c0c;
 }
 
 .v6-session-period {

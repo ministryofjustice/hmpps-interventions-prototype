@@ -492,9 +492,70 @@ test('adding another activity loops to a blank form and keeps all activities in 
   postHandlers.get(`${base}/review`)({
     params, session, body: { _anotherActivity: 'no' }
   }, {
+    redirect: url => assert.equal(url, '/referral-details/X123456/action-plan')
+  })
+})
+
+test('finishing activities returns to the action-plan tab with saved outcome summary cards', () => {
+  const base = '/referral-details/:crn/action-plan/create/activity/:need/:outcome'
+  const session = {}
+  const outcomes = [
+    { need: 'accommodation', outcome: '1', activities: [
+      { deliverer: 'Probation practitioner', description: 'Contact housing agencies' },
+      { deliverer: 'Alex', description: '<script>Follow the rules</script>' }
+    ] },
+    { need: 'finances', outcome: '0', activities: [
+      { deliverer: 'Money adviser', description: 'Review debts' }
+    ] }
+  ]
+  for (const outcome of outcomes) {
+    const params = { crn: 'X123456', need: outcome.need, outcome: outcome.outcome }
+    for (const activity of outcome.activities) {
+      postHandlers.get(base)({
+        params, session,
+        body: { _activityDeliverer: activity.deliverer, _activityDescription: activity.description }
+      }, { redirect: () => {} })
+    }
+    for (let attempt = 0; attempt < 2; attempt++) {
+      postHandlers.get(`${base}/review`)({
+        params, session, body: { _anotherActivity: 'no' }
+      }, { redirect: url => assert.equal(url, '/referral-details/X123456/action-plan') })
+    }
+  }
+  assert.deepEqual(session.data.v6ActionPlanOutcomes.X123456, ['accommodation/1', 'finances/0'])
+  assert.ok(session.data.v6ActionPlanUpdatedAt.X123456)
+
+  const get = handlers.get('/referral-details/:crn/:section')
+  get({ params: { crn: 'X123456', section: 'action-plan' }, session }, {
     render: (template, data) => {
-      assert.deepEqual(data.activities, expectedActivities)
-      assert.equal(data.anotherActivity, 'no')
+      assert.equal(template, 'v6/cases/action-plan')
+      assert.equal(data.actionPlanOutcomes.length, 2)
+      assert.equal(data.actionPlanOutcomes[0].activities.length, 2)
+      assert.equal(data.outcomeAdded, true)
+      const html = templates.render(`${template}.html`, data)
+      assert.equal((html.match(/class="govuk-summary-card"/g) || []).length, 2)
+      assert.match(html, /I want to manage my tenancy/)
+      assert.match(html, /Contact housing agencies/)
+      assert.match(html, /Review debts/)
+      assert.match(html, /&lt;script&gt;Follow the rules&lt;\/script&gt;/)
+      assert.doesNotMatch(html, /<script>/)
+      assert.match(html, /You added an outcome to Alex’s plan\./)
+      assert.match(html, /data-dismissible="true"/)
+      assert.match(html, /Last updated \d{1,2} [A-Za-z]+ \d{4} at /)
+      assert.match(html, /Add another outcome/)
+      assert.match(html, /Submit action plan/)
+      assert.match(html, /Add or change activities/)
+      assert.doesNotMatch(html, /does not have an action plan yet/)
+      assert.ok(html.includes('href="/referral-details/X123456/action-plan/create/activity/accommodation/1/review"'))
+    }
+  })
+  get({ params: { crn: 'X123456', section: 'action-plan' }, session }, {
+    render: (template, data) => assert.equal(data.outcomeAdded, false)
+  })
+  get({ params: { crn: 'C123456', section: 'action-plan' }, session }, {
+    render: (template, data) => {
+      assert.equal(data.actionPlanOutcomes.length, 0)
+      assert.match(templates.render(`${template}.html`, data), /Morgan does not have an action plan yet/)
     }
   })
 })

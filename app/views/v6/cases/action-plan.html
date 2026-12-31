@@ -1,8 +1,31 @@
 {% extends "v6/includes/profile-layout.html" %}
 
 {% block profileContent %}
-<h2 class="govuk-heading-l">Action plan</h2>
 {% from "moj/components/alert/macro.njk" import mojAlert %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+
+<div class="v6-action-plan-heading">
+  <h2 class="govuk-heading-l">Action plan</h2>
+  {% if actionPlanOutcomes.length %}
+    <div class="govuk-button-group">
+      {{ govukButton({
+        text: "Add another outcome",
+        href: profileUrl + "/action-plan/create",
+        classes: "govuk-button--secondary"
+      }) }}
+      {{ govukButton({ text: "Submit action plan", type: "button" }) }}
+    </div>
+  {% endif %}
+</div>
+
+{% if outcomeAdded %}
+  {{ mojAlert({
+    variant: "success",
+    role: "alert",
+    title: "You added an outcome to " + firstName + "’s plan.",
+    dismissible: true
+  }) }}
+{% endif %}
 {% if activityRemoved %}
   {{ mojAlert({
     variant: "success",
@@ -11,7 +34,50 @@
     dismissible: true
   }) }}
 {% endif %}
-{% from "govuk/components/button/macro.njk" import govukButton %}
+
+{% if actionPlanOutcomes.length %}
+  <p class="govuk-body">Last updated {{ lastUpdated }}</p>
+  <ol class="govuk-list govuk-list--number">
+    {% for item in actionPlanOutcomes %}
+      <li>
+        <div class="govuk-summary-card">
+          <div class="govuk-summary-card__title-wrapper">
+            <h3 class="govuk-summary-card__title">{{ item.need }}</h3>
+            <ul class="govuk-summary-card__actions">
+              <li class="govuk-summary-card__action">
+                <a class="govuk-link" href="{{ item.activityUrl }}/review">Add or change activities<span class="govuk-visually-hidden"> for {{ item.need }}</span></a>
+              </li>
+              <li class="govuk-summary-card__action">
+                <button class="govuk-link v6-activity-remove" type="button">Remove<span class="govuk-visually-hidden"> {{ item.need }} outcome</span></button>
+              </li>
+            </ul>
+          </div>
+          <div class="govuk-summary-card__content">
+            <p class="govuk-body"><strong>Outcome:</strong> {{ item.outcome }}</p>
+            <table class="govuk-table v6-plan-activities-table">
+              <caption class="govuk-visually-hidden">Activities for {{ item.need }}</caption>
+              <thead class="govuk-table__head">
+                <tr class="govuk-table__row">
+                  <th scope="col" class="govuk-table__header">Who will deliver this</th>
+                  <th scope="col" class="govuk-table__header">Activity</th>
+                </tr>
+              </thead>
+              <tbody class="govuk-table__body">
+                {% for activity in item.activities %}
+                  <tr class="govuk-table__row">
+                    <td class="govuk-table__cell">{{ activity.deliverer }}</td>
+                    <td class="govuk-table__cell">{{ activity.description }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </li>
+    {% endfor %}
+  </ol>
+{% else %}
 {{ govukButton({ text: "Create an action plan", href: profileUrl + "/action-plan/create" }) }}
 <p class="govuk-body">{{ firstName }} does not have an action plan yet.</p>
+{% endif %}
 {% endblock %}
